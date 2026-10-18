@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebGIS Môi trường | Phân lớp môi trường Nam Trung Bộ</title>
+    <meta name="description" content="WebGIS theo dõi môi trường đa lớp theo năm cho Nam Trung Bộ và Việt Nam: ảnh vệ tinh, lớp phủ, mặt nước, biển, trạm triều, vertical datum.">
+    <meta name="theme-color" content="#0b3b4a">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet-routing-machine/3.2.12/leaflet-routing-machine.min.js"></script>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.1/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.1/dist/MarkerCluster.Default.css" />
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.1/dist/leaflet.markercluster.js"></script>
+    
+    <script src="https://unpkg.com/leaflet-hash@0.2.0/leaflet-hash.js"></script>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css"/>
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://unpkg.com/shapefile@0.6.6/dist/shapefile.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/proj4@2.12.1/dist/proj4.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/geotiff@2.1.3/dist-browser/geotiff.js"></script>
+    
+    <link rel="stylesheet" href="all-styles.css">
+</head>
+<body>
+    <!-- Auth Navigation -->
+    <div id="auth-nav"></div>
+
+    <!-- Login Modal -->
+    <div id="login-modal" class="auth-modal">
+        <div class="auth-modal-content">
+            <h2 class="auth-close-btn" onclick="authSystem.hideAllModals()">&times;</h2>
+            <div class="auth-modal-header">
+                <h2>Đăng Nhập</h2>
+                <p class="auth-demo-notice">Tài khoản chỉ lưu trong trình duyệt để minh họa; không dùng cho bảo mật hoặc dữ liệu nhạy cảm.</p>
+            </div>
+            <form id="login-form">
+                <div class="auth-form-group">
+                    <label for="login-email">Gmail</label>
+                    <input type="email" id="login-email" placeholder="Nhập gmail của bạn" required>
+                </div>
+                <div class="auth-form-group">
+                    <label for="login-password">Mật Khẩu</label>
+                    <input type="password" id="login-password" placeholder="Nhập mật khẩu" required>
+                </div>
+                <button type="submit" class="auth-form-submit">Đăng Nhập</button>
+            </form>
+            <p class="auth-form-link">
+                Chưa có tài khoản? <a onclick="authSystem.openRegisterModal()">Đăng ký ngay</a>
+            </p>
+        </div>
+    </div>
+
+    <!-- Register Modal -->
+    <div id="register-modal" class="auth-modal">
+        <div class="auth-modal-content">
+            <h2 class="auth-close-btn" onclick="authSystem.hideAllModals()">&times;</h2>
+            <div class="auth-modal-header">
+                <h2>Tạo Tài Khoản</h2>
+                <p class="auth-demo-notice">Tài khoản chỉ lưu trong trình duyệt để minh họa; không dùng cho bảo mật hoặc dữ liệu nhạy cảm.</p>
+            </div>
+            <form id="register-form">
+                <div class="auth-form-group">
+                    <label for="register-fullname">Họ và Tên</label>
+                    <input type="text" id="register-fullname" placeholder="Nhập tên đầy đủ của bạn" required>
+                </div>
+                <div class="auth-form-group">
+                    <label for="register-email">Gmail</label>
+                    <input type="email" id="register-email" placeholder="Nhập gmail của bạn" required>
+                </div>
+                <div class="auth-form-group">
+                    <label for="register-password">Mật Khẩu</label>
+                    <input type="password" id="register-password" placeholder="Nhập mật khẩu (tối thiểu 6 ký tự)" required>
+                </div>
+                <div class="auth-form-group">
+                    <label for="register-confirm-password">Xác Nhận Mật Khẩu</label>
+                    <input type="password" id="register-confirm-password" placeholder="Xác nhận mật khẩu" required>
+                </div>
+                <button type="submit" class="auth-form-submit">Tạo Tài Khoản</button>
+            </form>
+            <p class="auth-form-link">
+                Đã có tài khoản? <a onclick="authSystem.openLoginModal()">Đăng nhập</a>
+            </p>
+        </div>
+    </div>
+
+    <!-- Profile Modal -->
+    <div id="profile-modal" class="auth-modal">
+        <div class="auth-modal-content">
+            <h2 class="auth-close-btn" onclick="authSystem.hideAllModals()">&times;</h2>
+            <div class="auth-modal-header">
+                <h2>Hồ Sơ Cá Nhân</h2>
+                <p>Quản lý thông tin tài khoản của bạn</p>
+            </div>
+            
+            <!-- Profile Tabs -->
+            <div class="auth-tabs">
+                <button type="button" class="auth-tab-btn active" onclick="switchProfileTab('info')">Thông Tin</button>
+                <button type="button" class="auth-tab-btn" onclick="switchProfileTab('security')">Bảo Mật</button>
+            </div>
+
+            <!-- Info Tab -->
+            <div id="profile-info-tab" class="auth-tab-content active">
+                <form id="profile-form">
+                    <div class="auth-form-group">
+                        <label for="profile-fullname">Họ và Tên</label>
+                        <input type="text" id="profile-fullname" placeholder="Nhập tên của bạn" required>
+                    </div>
+                    <div class="auth-form-group">
+                        <label for="profile-email">Gmail</label>
+                        <input type="email" id="profile-email" readonly style="background-color: #f5f5f5;">
+                    </div>
+                    <div class="profile-section">
+                        <p class="profile-info">
+                            <strong>Thời Gian Tạo:</strong><br>
+                            <span id="profile-created">-</span>
+                        </p>
+                    </div>
+                    <button type="submit" class="auth-form-submit">Lưu Thay Đổi</button>
+                </form>
+            </div>
+
+            <!-- Security Tab -->
+            <div id="profile-security-tab" class="auth-tab-content">
+                <form id="password-form">
+                    <div class="auth-form-group">
+                        <label for="password-old">Mật Khẩu Cũ</label>
+                        <input type="password" id="password-old" placeholder="Nhập mật khẩu hiện tại" required>
+                    </div>
+                    <div class="auth-form-group">
+                        <label for="password-new">Mật Khẩu Mới</label>
+                        <input type="password" id="password-new" placeholder="Nhập mật khẩu mới (tối thiểu 6 ký tự)" required>
+                    </div>
+                    <div class="auth-form-group">
+                        <label for="password-confirm">Xác Nhận Mật Khẩu Mới</label>
+                        <input type="password" id="password-confirm" placeholder="Xác nhận mật khẩu mới" required>
+                    </div>
+                    <button type="submit" class="auth-form-submit">Đổi Mật Khẩu</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div id="map" class="map-container"></div>
+    
+    <header class="app-topbar">
+        <div class="topbar-brand">
+            <span class="brand-mark" aria-hidden="true"></span>
+            <div>
+                <strong>WebGIS Môi trường</strong>
+                <span>Nam Trung Bộ · Việt Nam · phân lớp môi trường theo năm</span>
+            </div>
+        </div>
+        <div class="topbar-search" id="topbar-search-slot"></div>
+        <nav class="topbar-tools" aria-label="Lối tắt">
+            <button type="button" onclick="railSelect('research')" title="Tìm bài báo liên quan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/></svg><span>Tài liệu</span></button>
+            <button type="button" class="is-accent" onclick="openGuide()" title="Hướng dẫn 4 bước"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7M12 17h.01"/></svg><span>Hướng dẫn</span></button>
+        </nav>
+        <div class="topbar-auth" id="topbar-auth-slot"></div>
+    </header>
+
+    <nav class="app-rail" aria-label="Chức năng chính">
+        <button type="button" class="main-tab active" data-tab="location" onclick="railSelect('location')" title="Trang bắt đầu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14"/></svg><span>Bản đồ</span></button>
+        <button type="button" class="main-tab" data-tab="layers" onclick="railSelect('layers')" title="Lớp dữ liệu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg><span>Lớp dữ liệu</span></button>
+        <button type="button" class="main-tab" data-tab="zoning" onclick="railSelect('zoning')" title="Phân vùng môi trường"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Phân vùng</span></button>
+        <button type="button" class="main-tab" data-tab="monitor" onclick="railSelect('monitor')" title="Giám sát theo mục đích"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-7 4 14 3-7h6"/></svg><span>Giám sát</span></button>
+        <button type="button" class="main-tab" data-tab="research" onclick="railSelect('research')" title="Bài báo liên quan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/></svg><span>Tài liệu</span></button>
+        <button type="button" class="main-tab" data-tab="tools" onclick="railSelect('tools')" title="Công cụ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z"/></svg><span>Công cụ</span></button>
+    </nav>
+
+    <div class="sidebar">
+        <div class="panel-head">
+            <button type="button" class="panel-back" id="panel-back" onclick="switchMainTab('tools')" hidden aria-label="Về Công cụ">‹ Công cụ</button>
+            <div class="panel-head-text"><h2 id="panel-title">Bắt đầu</h2><p id="panel-subtitle">Chọn việc cần làm</p></div>
+            <button type="button" class="panel-collapse" onclick="togglePanel()" aria-label="Thu gọn bảng chức năng" title="Thu gọn">‹</button>
+        </div>
+        <div class="tab-content active" id="tab-location">
+            <div id="guide-hint" class="guide-hint" hidden><span>Mới dùng lần đầu?</span><button type="button" class="ui-btn-text" onclick="openGuide()">Xem hướng dẫn 4 bước</button><button type="button" class="guide-hint-close" onclick="dismissGuideHint()" aria-label="Ẩn gợi ý">×</button></div>
+            <p class="tab-intro"><strong>Bắt đầu từ đây.</strong> Gõ tên địa điểm ở ô tìm kiếm trên cùng, chọn vùng quan sát, rồi chọn việc cần làm.</p>
+            <div class="section">
+                <h3 class="section-title">Tìm kiếm địa điểm</h3>
+                <div style="position: relative;">
+                    <input type="text" id="search-place" class="input-field" placeholder="Nhập tên địa điểm, địa chỉ..." autocomplete="off">
+                    <div id="search-results" class="search-results-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; background: white; border: 1px solid #ddd; border-radius: 6px; max-height: 200px; overflow-y: auto; z-index: 1000; box-shadow: 0 4px 8px rgba(0,0,0,0.1);"></div>
+                </div>
+            </div>
+            <section class="ui-card">
+                <h3 class="ui-card-title">Vùng quan sát</h3>
+                <div class="environment-region-row">
+                    <select id="environment-region" class="input-field">
+                        <option value="south-central">Nam Trung Bộ</option>
+                        <option value="vietnam">Toàn Việt Nam</option>
+                    </select>
+                    <button class="environment-small-btn" type="button" onclick="zoomToEnvironmentRegion()">Đi tới</button>
+                </div>
+                <button class="ui-btn ui-btn-block" type="button" onclick="geoLocate()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg>Vị trí của tôi</button>
+            </section>
+            <section class="ui-card">
+                <h3 class="ui-card-title">Bạn muốn làm gì?</h3>
+                <div class="start-tiles">
+                    <button type="button" class="start-tile" onclick="railSelect('layers')"><span class="start-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span><strong>Xem lớp dữ liệu</strong><span>Tích chọn ảnh vệ tinh, lớp phủ, mặt nước, biển, dân số</span></button>
+                    <button type="button" class="start-tile" onclick="railSelect('zoning')"><span class="start-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></span><strong>Phân vùng môi trường</strong><span>Máy chia khu vực thành 10 loại vùng theo giá trị pixel</span></button>
+                    <button type="button" class="start-tile" onclick="railSelect('monitor')"><span class="start-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-7 4 14 3-7h6"/></svg></span><strong>Giám sát theo mục đích</strong><span>Rừng ngập mặn, ngập lụt, đô thị, biển, không khí</span></button>
+                    <button type="button" class="start-tile" onclick="railSelect('research')"><span class="start-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/></svg></span><strong>Tìm bài báo liên quan</strong><span>Từ khóa tự nhận theo việc bạn đang làm</span></button>
+                </div>
+                <button class="ui-btn-text" type="button" onclick="openGuide()">Xem hướng dẫn 4 bước →</button>
+            </section>
+            <div class="legacy-hidden" aria-hidden="true">
+                <div class="section">
+                    <h3 class="section-title">Lớp bản đồ</h3>
+                    <div class="basemap-selector">
+                        <div class="basemap-option active" onclick="toggleLayer('street')" data-layer="street" title="Bản đồ đường phố">
+                            <div class="basemap-preview street-preview"></div>
+                            <span class="basemap-label">Đường phố</span>
+                        </div>
+                        <div class="basemap-option" onclick="toggleLayer('satellite')" data-layer="satellite" title="Bản đồ vệ tinh">
+                            <div class="basemap-preview satellite-preview"></div>
+                            <span class="basemap-label">Vệ tinh</span>
+                        </div>
+                        <div class="basemap-option" onclick="toggleLayer('terrain')" data-layer="terrain" title="Bản đồ địa hình">
+                            <div class="basemap-preview terrain-preview"></div>
+                            <span class="basemap-label">Địa hình</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <section class="ui-card" id="location-info-card">
+                <h3 class="ui-card-title">Kết quả tìm kiếm &amp; vị trí</h3>
+                <div id="location-info" class="info-board">
+                    <p style="text-align: center; color: #999; font-size: 12px;">Bấm nút để lấy vị trí hiện tại</p>
+                </div>
+            </section>
+        </div>
+
+        <div class="tab-content layer-tab-content" id="tab-layers">
+            <p class="tab-intro"><strong>Tích vào ô</strong> để hiện lớp lên bản đồ. Đổi năm bằng thanh thời gian ở cạnh dưới bản đồ.</p>
+            <div class="layer-metrics legacy-hidden" aria-hidden="true">
+                <span><strong id="workspace-layer-count">0</strong> lớp</span>
+                <span><strong id="workspace-visible-count">0</strong> đang bật</span>
+                <span><strong id="workspace-region-name">Nam Trung Bộ</strong></span>
+            </div>
+            <div class="layer-search-row">
+                <input id="environment-layer-search" class="input-field" type="search" placeholder="Tìm lớp: NDVI, mặt nước, dân số…" aria-label="Tìm lớp">
+                <select id="environment-layer-filter" class="input-field">
+                    <option value="all">Tất cả lớp</option>
+                    <option value="basemap">Bản đồ nền</option>
+                    <option value="imagery">Ảnh vệ tinh</option>
+                    <option value="ecosystem">Hệ sinh thái</option>
+                    <option value="landcover">Lớp phủ đất</option>
+                    <option value="water">Mặt nước / ngập</option>
+                    <option value="ocean">Biển / đại dương</option>
+                    <option value="air">Không khí</option>
+                    <option value="population">Dân cư / mật độ</option>
+                    <option value="hazard">Dị thường nhiệt</option>
+                    <option value="tide">Trạm triều</option>
+                    <option value="datum">Cao độ</option>
+                    <option value="weather">Khí hậu</option>
+                    <option value="other">Khác</option>
+                </select>
+            </div>
+<details class="ui-group" data-group="active" open>
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Lớp đang dùng</span><span class="ui-group-hint">bật/tắt, độ mờ, năm của từng lớp</span></span><span class="ui-group-count" id="active-layer-count">0</span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <div class="ui-group-toolbar">
+            <label class="ui-switch" title="Tránh chồng nhiều ảnh màu khó đọc"><input id="exclusive-raster" type="checkbox" checked><span class="ui-switch-track" aria-hidden="true"></span>Chỉ hiện 1 lớp ảnh màu</label>
+            <button class="ui-btn-text" type="button" onclick="clearEnvironmentalOverlays()">Gỡ tất cả</button>
+        </div>
+        <div id="workspace-performance-warning" class="workspace-performance-warning" role="status" aria-live="polite" hidden></div>
+        <div id="environment-layer-list" class="environment-layer-list" aria-live="polite"></div>
+        <p id="environment-status" class="environment-status" role="status" aria-live="polite">Chọn mẫu NASA hoặc tải trạm IOC / ghi nhận GBIF trong vùng quan sát; có thể chồng nhiều lớp để so sánh.</p>
+    </div>
+</details>
+<details class="ui-group" data-group="catalog" open>
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Danh mục dữ liệu</span><span class="ui-group-hint">NASA · Copernicus · JRC · SEDAC · PSMSL · USGS</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <div id="env-catalog" class="env-catalog" aria-label="Danh mục lớp dữ liệu môi trường"></div>
+        <div class="env-catalog point-catalog" id="point-catalog" aria-label="Lớp điểm: trạm triều, ghi nhận, động đất"></div>
+        <p class="ui-note">Ô tích = hiện trên bản đồ. Lần đầu tích, máy hỏi máy chủ nguồn năm nào có dữ liệu rồi tự chọn năm gần nhất.</p>
+    </div>
+</details>
+<details class="ui-group" data-group="compare">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l-3 4 3 4M19 8l3 4-3 4"/></svg></span><span class="ui-group-text"><span class="ui-group-title">So sánh hai lớp / hai năm</span><span class="ui-group-hint">kéo đường chia trên bản đồ</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <section class="workspace-tool-card" aria-labelledby="workspace-compare-title">
+            <div class="workspace-tool-heading">
+                <h4 id="workspace-compare-title">So sánh lớp</h4>
+                <span>Swipe trực quan</span>
+            </div>
+            <div class="workspace-compare-grid">
+                <label for="environment-compare-left">Lớp nền</label>
+                <select id="environment-compare-left" class="input-field"></select>
+                <label for="environment-compare-right">Lớp phủ</label>
+                <select id="environment-compare-right" class="input-field"></select>
+            </div>
+            <label class="workspace-range-label" for="environment-compare-position">Vị trí đường chia</label>
+            <input id="environment-compare-position" class="workspace-range" type="range" min="5" max="95" value="50" aria-label="Vị trí đường chia lớp so sánh">
+            <div class="workspace-button-row">
+                <button class="environment-small-btn" type="button" onclick="toggleEnvironmentalCompare()">Bật so sánh</button>
+                <button class="environment-small-btn" type="button" onclick="clearEnvironmentalCompare()">Tắt so sánh</button>
+            </div>
+            <p id="environment-compare-status" class="workspace-status" role="status" aria-live="polite">Chọn hai lớp hiển thị để so sánh bằng đường chia. Đây là so sánh trực quan.</p>
+        </section>
+        <section class="workspace-tool-card coverage-card" aria-labelledby="workspace-coverage-title">
+            <div class="workspace-tool-heading">
+                <h4 id="workspace-coverage-title">Độ phủ dữ liệu theo năm</h4>
+                <span id="coverage-summary">—</span>
+            </div>
+            <div id="coverage-timeline" class="coverage-timeline" aria-live="polite"></div>
+            <p class="workspace-status">Thanh màu là khoảng có dữ liệu (đọc trực tuyến từ GIBS khi được, sọc là cấu hình sẵn). Vạch dọc là năm đồng bộ; chấm là ngày lớp đang hiện. Lớp ngoài độ phủ tự lấy ngày gần nhất có dữ liệu.</p>
+            <div class="year-pair-grid">
+                <label for="year-pair-layer">So sánh một lớp giữa hai năm</label>
+                <select id="year-pair-layer" class="input-field"></select>
+                <input id="year-pair-a" class="input-field" type="number" min="1984" value="2005" aria-label="Năm bên trái">
+                <input id="year-pair-b" class="input-field" type="number" min="1984" value="2025" aria-label="Năm bên phải">
+                <button class="environment-small-btn is-primary" type="button" onclick="createYearPairCompare()">Swipe hai năm</button>
+            </div>
+            <p id="year-pair-status" class="workspace-status" role="status" aria-live="polite"></p>
+        </section>
+    </div>
+</details>
+<details class="ui-group" data-group="aoi">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3"/><circle cx="12" cy="12" r="3"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Vùng nghiên cứu (AOI)</span><span class="ui-group-hint">giới hạn phân tích trong một polygon</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <section class="workspace-tool-card" aria-labelledby="workspace-aoi-title">
+            <div class="workspace-tool-heading">
+                <h4 id="workspace-aoi-title">Study Area (AOI)</h4>
+                <span>Polygon vẽ trên bản đồ</span>
+            </div>
+            <div class="workspace-button-row">
+                <button id="workspace-set-aoi" class="environment-small-btn" type="button" onclick="useLatestPolygonAsStudyArea()" disabled>Dùng polygon gần nhất</button>
+                <button class="environment-small-btn" type="button" onclick="exportStudyArea()">Xuất AOI GeoJSON</button>
+                <button class="environment-small-btn" type="button" onclick="clearStudyArea()">Bỏ AOI</button>
+            </div>
+            <label class="workspace-range-label" for="workspace-polygon-aoi-source">AOI từ ranh giới polygon đã nhập</label>
+            <select id="workspace-polygon-aoi-source" class="input-field" disabled>
+                <option value="">Nhập lớp Polygon/MultiPolygon WGS 84 trước</option>
+            </select>
+            <select id="workspace-polygon-aoi-feature" class="input-field" disabled aria-label="Chọn đối tượng polygon làm AOI">
+                <option value="">Chọn polygon</option>
+            </select>
+            <button id="workspace-use-feature-aoi" class="environment-small-btn" type="button" onclick="useSelectedPolygonFeatureAsStudyArea()" disabled>Dùng đối tượng làm AOI</button>
+            <p id="workspace-polygon-aoi-status" class="workspace-status">Có thể nhập một ranh giới hành chính WGS 84 và chọn feature cụ thể làm AOI.</p>
+            <div id="workspace-aoi-stats" class="workspace-status" role="status" aria-live="polite">Chưa chọn Study Area.</div>
+        </section>
+        <section class="workspace-tool-card" aria-labelledby="workspace-point-aoi-title">
+            <div class="workspace-tool-heading">
+                <h4 id="workspace-point-aoi-title">Phân tích điểm / đường trong AOI</h4>
+                <span>GeoJSON · EPSG:4326</span>
+            </div>
+            <label class="workspace-range-label" for="workspace-point-source">Lớp vector đầu vào</label>
+            <select id="workspace-point-source" class="input-field" disabled>
+                <option value="">Chọn lớp có Point/MultiPoint hoặc LineString</option>
+            </select>
+            <div class="workspace-button-row">
+                <button id="workspace-run-point-aoi" class="environment-small-btn" type="button" onclick="runAoiVectorAnalysis()" disabled>Lọc điểm / cắt đường</button>
+                <button id="workspace-export-point-aoi" class="environment-small-btn" type="button" onclick="exportAoiVectorResult()" disabled>Xuất GeoJSON kết quả</button>
+            </div>
+            <div id="workspace-point-aoi-status" class="workspace-status" role="status" aria-live="polite">Chọn AOI và GeoJSON có điểm/đường. Điểm được lọc theo ranh giới; LineString được cắt theo AOI, kèm thống kê thuộc tính số mô tả. Không cắt polygon hoặc suy ra mật độ.</div>
+            <div id="workspace-point-aoi-summary" class="workspace-aoi-summary" aria-live="polite"></div>
+        </section>
+    </div>
+</details>
+<details class="ui-group" data-group="mydata">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h6l2 2h10v11H3z"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Dữ liệu của tôi &amp; project</span><span class="ui-group-hint">nhập tệp, GeoTIFF, dịch vụ WMS, lưu/mở</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <div class="ui-subtitle">Nhập tệp (KMZ, Shapefile, GeoJSON)</div>
+                <div class="ui-btn-grid">
+                    <button class="ui-btn" type="button" onclick="document.getElementById('file-kmz').click()">📍 KMZ</button>
+                    <button class="ui-btn" type="button" onclick="document.getElementById('file-shp').click()">🗺️ SHP / ZIP</button>
+                </div>
+                <button class="ui-btn" type="button" onclick="document.getElementById('file-geojson').click()">📄 GeoJSON/JSON</button>
+                <div class="ui-note">
+                    <p>Hỗ trợ: GeoJSON, KML (Point/LineString/Polygon outer ring), KMZ có KML, Shapefile ZIP hoặc chọn cùng bộ .shp/.dbf/.prj WGS 84 và .cpg nếu có encoding riêng</p>
+                </div>
+                <input type="file" id="file-kmz" style="display: none;" accept=".kmz,.kml" onchange="importGeoFile(event, 'kmz')">
+                <input type="file" id="file-shp" style="display: none;" accept=".zip,.shp,.dbf,.prj,.shx,.cpg,application/zip" multiple onchange="importGeoFile(event, 'shp')">
+                <input type="file" id="file-geojson" style="display: none;" accept=".json,.geojson" onchange="importGeoFile(event, 'geojson')">
+        <div class="ui-subtitle">Project</div>
+        <section class="workspace-tool-card" aria-labelledby="workspace-project-title">
+            <div class="workspace-tool-heading">
+                <h4 id="workspace-project-title">Project</h4>
+                <span>JSON · cục bộ</span>
+            </div>
+            <div class="workspace-button-row">
+                <button class="environment-small-btn" type="button" onclick="saveWebGisProject()">Lưu project</button>
+                <button class="environment-small-btn" type="button" onclick="openWebGisProject()">Mở project</button>
+                <input id="webgis-project-file" type="file" accept=".json,application/json" hidden onchange="loadWebGisProject(event)">
+            </div>
+            <p id="workspace-project-status" class="workspace-status" role="status" aria-live="polite">JSON cục bộ · lưu phạm vi bản đồ, GeoJSON/KML, dịch vụ và AOI. Raster kết quả, POI và hình vẽ khác chưa được lưu.</p>
+        </section>
+        <label class="environment-label" for="environment-geojson">GeoJSON cục bộ</label>
+        <input id="environment-geojson" class="environment-file" type="file" accept=".json,.geojson,application/geo+json,application/json" onchange="addEnvironmentalGeoJson(event)">
+        <details class="environment-raster-analysis">
+            <summary>Tính chỉ số phổ từ GeoTIFF đa băng</summary>
+            <div class="environment-raster-fields">
+                <label class="environment-label" for="environment-ndvi-file">GeoTIFF đa băng</label>
+                <input id="environment-ndvi-file" class="environment-file" type="file" accept=".tif,.tiff,image/tiff">
+                <label class="environment-label" for="environment-raster-index">Chỉ số phổ</label>
+                <select id="environment-raster-index" class="input-field" onchange="updateLocalRasterIndexInputs()">
+                    <option value="NDVI" selected>NDVI · thảm thực vật</option>
+                    <option value="NDWI">NDWI · nước bề mặt (Green–NIR)</option>
+                    <option value="NDMI">NDMI · độ ẩm thực vật (NIR–SWIR)</option>
+                    <option value="NDBI">NDBI · khu vực xây dựng (SWIR–NIR)</option>
+                    <option value="EVI">EVI · thảm thực vật (cần Blue)</option>
+                </select>
+                <p class="workspace-status">Chỉ số phổ là tín hiệu sàng lọc, không tự xác nhận lớp phủ hay sự kiện. Chọn đúng thứ tự băng, scale/offset và cùng cảm biến.</p>
+                <label class="environment-label" id="environment-raster-band-a-label" for="environment-ndvi-red-band">Băng đỏ (số thứ tự từ 1)</label>
+                <input id="environment-ndvi-red-band" class="input-field" type="number" min="1" step="1" value="4">
+                <label class="environment-label" id="environment-raster-band-b-label" for="environment-ndvi-nir-band">Băng cận hồng ngoại NIR</label>
+                <input id="environment-ndvi-nir-band" class="input-field" type="number" min="1" step="1" value="5">
+                <div id="environment-raster-band-c-fields" hidden>
+                    <label class="environment-label" for="environment-raster-band-c">Băng Blue (số thứ tự từ 1)</label>
+                    <input id="environment-raster-band-c" class="input-field" type="number" min="1" step="1" value="2">
+                    <div class="environment-radiometry-grid">
+                        <label class="environment-label" for="environment-raster-band-c-scale">Blue · scale</label>
+                        <input id="environment-raster-band-c-scale" class="input-field" type="number" step="any" value="1">
+                        <label class="environment-label" for="environment-raster-band-c-offset">Blue · offset</label>
+                        <input id="environment-raster-band-c-offset" class="input-field" type="number" step="any" value="0">
+                    </div>
+                </div>
+                <label class="environment-label" for="environment-ndvi-crs">Hệ tọa độ raster</label>
+                <select id="environment-ndvi-crs" class="input-field">
+                    <option value="auto" selected>Tự nhận dạng từ GeoTIFF</option>
+                    <option value="EPSG:32648">WGS 84 / UTM 48N (EPSG:32648)</option>
+                    <option value="EPSG:32649">WGS 84 / UTM 49N (EPSG:32649)</option>
+                    <option value="EPSG:32647">WGS 84 / UTM 47N (EPSG:32647)</option>
+                    <option value="EPSG:4326">WGS 84 (EPSG:4326)</option>
+                    <option value="EPSG:3857">Web Mercator (EPSG:3857)</option>
+                </select>
+                <div class="environment-radiometry-grid">
+                    <label class="environment-label" id="environment-raster-scale-a-label" for="environment-ndvi-red-scale">Đỏ · scale</label>
+                    <input id="environment-ndvi-red-scale" class="input-field" type="number" step="any" value="1">
+                    <label class="environment-label" id="environment-raster-offset-a-label" for="environment-ndvi-red-offset">Đỏ · offset</label>
+                    <input id="environment-ndvi-red-offset" class="input-field" type="number" step="any" value="0">
+                    <label class="environment-label" id="environment-raster-scale-b-label" for="environment-ndvi-nir-scale">NIR · scale</label>
+                    <input id="environment-ndvi-nir-scale" class="input-field" type="number" step="any" value="1">
+                    <label class="environment-label" id="environment-raster-offset-b-label" for="environment-ndvi-nir-offset">NIR · offset</label>
+                    <input id="environment-ndvi-nir-offset" class="input-field" type="number" step="any" value="0">
+                </div>
+                <label class="environment-label" id="environment-raster-threshold-label" for="environment-ndvi-threshold">Ngưỡng đánh dấu NDVI thấp</label>
+                <input id="environment-ndvi-threshold" class="input-field" type="number" min="-1" max="1" step="0.05" value="0.3">
+                <label class="environment-ndvi-aoi-option">
+                    <input id="environment-ndvi-use-aoi" type="checkbox" disabled>
+                    Chỉ tính pixel có tâm nằm trong AOI đang hoạt động
+                </label>
+                <p id="environment-ndvi-aoi-status" class="workspace-status">Chưa chọn AOI · chỉ số phổ tính trên toàn ảnh.</p>
+                <div class="environment-ndvi-legend">
+                    <span><i class="ndvi-masked"></i>NoData / mask</span>
+                    <span><i class="ndvi-low"></i>Dưới ngưỡng</span>
+                    <span><i class="ndvi-high"></i>Trên ngưỡng</span>
+                </div>
+                <button id="environment-ndvi-run" class="btn btn-primary environment-add-btn" type="button" onclick="runLocalNdviAnalysis()">Tính chỉ số và thêm lớp kết quả</button>
+                <p id="environment-ndvi-status" class="environment-status" role="status" aria-live="polite">Tính cục bộ trên máy; không gửi tệp raster lên máy chủ.</p>
+                <details class="environment-ndvi-change">
+                    <summary>So sánh chỉ số giữa hai thời điểm</summary>
+                    <label class="environment-label" for="environment-ndvi-change-first">GeoTIFF thời điểm gốc</label>
+                    <input id="environment-ndvi-change-first" class="environment-file" type="file" accept=".tif,.tiff,image/tiff">
+                    <label class="environment-label" for="environment-ndvi-change-first-date">Ngày ảnh thời điểm gốc</label>
+                    <input id="environment-ndvi-change-first-date" class="input-field" type="date">
+                    <label class="environment-label" for="environment-ndvi-change-second">GeoTIFF thời điểm so sánh</label>
+                    <input id="environment-ndvi-change-second" class="environment-file" type="file" accept=".tif,.tiff,image/tiff">
+                    <label class="environment-label" for="environment-ndvi-change-second-date">Ngày ảnh thời điểm so sánh</label>
+                    <input id="environment-ndvi-change-second-date" class="input-field" type="date">
+                    <label class="environment-label" for="environment-ndvi-change-threshold">Ngưỡng chênh lệch để tô màu</label>
+                    <input id="environment-ndvi-change-threshold" class="input-field" type="number" min="0" max="4" step="0.01" value="0.15">
+                    <div class="environment-ndvi-change-legend">
+                        <span><i class="ndvi-change-down"></i>Giảm vượt ngưỡng</span>
+                        <span><i class="ndvi-change-stable"></i>Trong ngưỡng</span>
+                        <span><i class="ndvi-change-up"></i>Tăng vượt ngưỡng</span>
+                    </div>
+                    <p class="environment-ndvi-change-note">Dùng chỉ số và vai trò băng đang chọn. Cùng kích thước, CRS, origin, độ phân giải và quy ước pixel; chưa tự đăng ký ảnh/mask mây/chuẩn hóa cảm biến. Ngày nhập thủ công; cùng băng và scale/offset áp dụng cho cả hai ảnh.</p>
+                    <button id="environment-ndvi-change-run" class="btn btn-primary environment-add-btn" type="button" onclick="runLocalNdviChangeAnalysis()">Tính chênh lệch chỉ số</button>
+                    <p id="environment-ndvi-change-status" class="environment-status" role="status" aria-live="polite">Chỉ so sánh GeoTIFF cùng lưới địa lý; kết quả sàng lọc thay đổi, không xác nhận nguyên nhân.</p>
+                </details>
+            </div>
+        </details>
+        <details class="environment-advanced">
+            <summary>Kết nối dịch vụ dữ liệu khác</summary>
+            <label class="environment-label" for="environment-name">Tên lớp</label>
+            <input id="environment-name" class="input-field" type="text" maxlength="80" placeholder="Ví dụ: Ranh giới vùng ngập">
+
+            <label class="environment-label" for="environment-category">Nhóm dữ liệu</label>
+            <select id="environment-category" class="input-field">
+                <option value="imagery">Ảnh viễn thám</option>
+                <option value="ecosystem">Đa dạng sinh học</option>
+                <option value="landcover">Lớp phủ đất</option>
+                <option value="water">Mặt nước / ngập</option>
+                <option value="ocean">Biển / đại dương</option>
+                <option value="air">Không khí</option>
+                <option value="population">Dân cư / mật độ</option>
+                <option value="hazard">Dị thường nhiệt</option>
+                <option value="weather">Thời tiết / khí hậu</option>
+                <option value="tide">Trạm triều / mực nước</option>
+                <option value="datum">Vertical datum / cao độ</option>
+                <option value="other">Khác</option>
+            </select>
+
+            <label class="environment-label" for="environment-type">Kiểu dịch vụ</label>
+            <select id="environment-type" class="input-field" onchange="updateEnvironmentForm()">
+                <option value="wms">WMS (lớp raster)</option>
+                <option value="xyz">XYZ / tile</option>
+            </select>
+
+            <label class="environment-label" for="environment-url">URL dịch vụ</label>
+            <input id="environment-url" class="input-field" type="url" placeholder="https://.../wms hoặc https://.../{z}/{x}/{y}.png" autocomplete="url">
+
+            <div id="environment-wms-fields">
+                <label class="environment-label" for="environment-layer-name">Tên lớp WMS</label>
+                <input id="environment-layer-name" class="input-field" type="text" placeholder="Tên layer trong GetCapabilities">
+                <label class="environment-label" for="environment-time-param">Tham số thời gian (nếu có)</label>
+                <input id="environment-time-param" class="input-field" type="text" value="TIME" maxlength="40" placeholder="TIME hoặc YEAR">
+            </div>
+
+            <label class="environment-label" for="environment-datum">Vertical datum / mốc cao độ</label>
+            <select id="environment-datum" class="input-field" onchange="updateMapStatus()">
+                <option value="Chưa khai báo">Chưa khai báo</option>
+                <option value="VN-2000 / Hòn Dấu">VN-2000 / Hòn Dấu</option>
+                <option value="EGM2008">EGM2008</option>
+                <option value="MSL">Mực nước biển trung bình (MSL)</option>
+                <option value="Khác">Khác / xem metadata</option>
+            </select>
+            <button class="btn btn-primary environment-add-btn" type="button" onclick="addEnvironmentalServiceLayer()">Thêm lớp dịch vụ</button>
+        </details>
+    </div>
+</details>
+<details class="ui-group" data-group="hints">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3Z"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Gợi ý phân tích</span><span class="ui-group-hint">lớp đã nạp đủ để làm gì</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <section class="workspace-tool-card analysis-readiness-card" aria-labelledby="analysis-readiness-title">
+            <div class="workspace-tool-heading">
+                <h4 id="analysis-readiness-title">Có thể phân tích gì?</h4>
+                <span id="analysis-readiness-aoi">AOI chưa chọn</span>
+            </div>
+            <div id="analysis-readiness-list" class="analysis-readiness-list" aria-live="polite"></div>
+        </section>
+        <div id="environment-analysis" class="environment-analysis" aria-live="polite"></div>
+        <section class="workspace-tool-card" aria-labelledby="workspace-inspector-title">
+            <div class="workspace-tool-heading">
+                <h4 id="workspace-inspector-title">Map Inspector</h4>
+                <span>Chỉ số phổ / Δ chỉ số cục bộ: giá trị pixel; lớp khác: N/A khi thiếu identify</span>
+            </div>
+            <div id="workspace-inspector" class="workspace-status" role="status" aria-live="polite">Chọn một vị trí trên bản đồ để xem tọa độ và các lớp đang bật.</div>
+        </section>
+    </div>
+</details>
+            <div class="legacy-hidden" aria-hidden="true">
+                <div class="environment-form">
+                    <label class="environment-label" for="environment-date">Ngày cần xem cho lớp mới</label>
+                    <input id="environment-date" class="input-field" type="date">
+                    <div class="environment-timeline">
+                        <label class="environment-label" for="environment-phase">Giai đoạn so sánh</label>
+                        <select id="environment-phase" class="input-field" onchange="setEnvironmentalPhase()">
+                            <option value="2000-2009">2000–2009</option>
+                            <option value="2010-2019">2010–2019</option>
+                            <option value="2020-present" selected>2020–hiện tại</option>
+                        </select>
+                        <label class="environment-label environment-year-label" for="environment-year">
+                            Năm lớp mới: <output id="environment-year-value">-</output>
+                        </label>
+                        <input id="environment-year" class="environment-year-slider" type="range" min="2000" max="2026" value="2026" step="1" oninput="syncEnvironmentalYear()">
+                        <div class="environment-year-ticks"><span>2000</span><span>2026</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+<!-- TAB: PHÂN VÙNG MÔI TRƯỜNG -->
+        <div class="tab-content zoning-tab-content" id="tab-zoning">
+            <p class="tab-intro"><strong>3 bước:</strong> chọn khu vực, chọn năm, bấm Chạy. Máy đọc giá trị thật của từng pixel ảnh vệ tinh, ghép với cao độ, rồi chia khu vực thành 10 loại vùng môi trường.</p>
+            <ol class="wizard">
+<li class="wizard-step"><span class="wizard-num" aria-hidden="true">1</span><div class="wizard-body"><h4 class="wizard-title">Khu vực phân tích</h4>
+<div class="seg" role="radiogroup" aria-label="Khu vực phân tích" data-target="zoning-extent">
+    <button type="button" role="radio" data-value="view" class="is-on" aria-checked="true">Khung nhìn</button>
+    <button type="button" role="radio" data-value="aoi" aria-checked="false">AOI đã chọn</button>
+    <button type="button" role="radio" data-value="region" aria-checked="false">Cả vùng</button>
+</div>
+<select id="zoning-extent" class="input-field" hidden>
+    <option value="view">Khung nhìn hiện tại</option>
+    <option value="aoi">AOI đang chọn</option>
+    <option value="region">Vùng quan sát (Nam Trung Bộ / Việt Nam)</option>
+</select>
+<p class="wizard-hint" id="zoning-extent-hint">Nên phóng tới cấp huyện/thị xã (zoom 10–11) để mỗi ô lưới ≈ 1 km.</p>
+</div></li>
+<li class="wizard-step"><span class="wizard-num" aria-hidden="true">2</span><div class="wizard-body"><h4 class="wizard-title">Năm phân tích</h4>
+<div class="zoning-grid-2">
+    <label class="environment-label">Năm<input id="zoning-year" class="input-field" type="number" min="2001" max="2024" value="2020"></label>
+    <label class="environment-label">So với năm (tùy chọn)<input id="zoning-year-b" class="input-field" type="number" min="2001" max="2024" placeholder="vd. 2005"></label>
+</div>
+</div></li>
+<li class="wizard-step"><span class="wizard-num" aria-hidden="true">3</span><div class="wizard-body"><h4 class="wizard-title">Chạy</h4>
+<button id="zoning-run" class="btn btn-primary" type="button" onclick="runZoning()">Chạy phân vùng</button>
+<div id="zoning-progress" class="zoning-progress" hidden><div class="zoning-progress-bar"><i></i></div><span></span></div>
+<p id="zoning-status" class="workspace-status" role="status" aria-live="polite">Lớp đầu vào: lớp phủ IGBP, cao độ DSM, NDVI, dân số, nhiệt bề mặt. Đổi ở “Tùy chọn nâng cao”.</p>
+</div></li>
+            </ol>
+<details class="ui-group" data-group="zoning-advanced">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Tùy chọn nâng cao</span><span class="ui-group-hint">số ô, tháng, lớp đầu vào, ngưỡng</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+<div class="ui-subtitle">Độ mịn lưới &amp; tháng</div>
+<div class="zoning-grid-2">
+    <label class="environment-label">Số ô theo cạnh dài<input id="zoning-cells" class="input-field" type="number" min="8" max="96" value="48"></label>
+    <label class="environment-label">Tháng NDVI/LST<select id="zoning-month" class="input-field"></select></label>
+</div>
+<fieldset class="zoning-inputs">
+    <legend>Lớp đầu vào</legend>
+    <label><input type="checkbox" checked disabled> Lớp phủ đất IGBP (bắt buộc, 500 m)</label>
+    <label><input id="zoning-use-dem" type="checkbox" checked> Cao độ DSM Copernicus (90 m)</label>
+    <label><input id="zoning-use-ndvi" type="checkbox" checked> NDVI tháng (1 km)</label>
+    <label><input id="zoning-use-gpw" type="checkbox" checked> Mật độ dân số GPW (~1 km)</label>
+    <label><input id="zoning-use-lst" type="checkbox" checked> Nhiệt độ bề mặt tháng (~5 km, chỉ gắn cờ)</label>
+</fieldset>
+<div class="ui-subtitle">Ngưỡng phân loại</div>
+                    <div class="zoning-grid-2">
+                        <label class="environment-label">Vùng thấp: DSM &lt; (m)<input id="zoning-th-lowland" class="input-field" type="number" step="0.5" value="5"></label>
+                        <label class="environment-label">Cách mặt nước ≤ (km)<input id="zoning-th-coast" class="input-field" type="number" step="0.5" value="5"></label>
+                        <label class="environment-label">Đô thị: mật độ ≥ (ng/km²)<input id="zoning-th-urban" class="input-field" type="number" step="50" value="1000"></label>
+                        <label class="environment-label">Rừng: NDVI ≥<input id="zoning-th-forest" class="input-field" type="number" step="0.05" value="0.6"></label>
+                        <label class="environment-label">Suy thoái: NDVI &lt;<input id="zoning-th-bare" class="input-field" type="number" step="0.05" value="0.2"></label>
+                        <label class="environment-label">Rừng đầu nguồn: DSM ≥ (m)<input id="zoning-th-upland" class="input-field" type="number" step="50" value="300"></label>
+                        <label class="environment-label">Bề mặt nóng: LST ≥ (°C)<input id="zoning-th-hot" class="input-field" type="number" step="1" value="35"></label>
+                    </div>
+    </div>
+</details>
+            <section class="ui-results" aria-labelledby="zoning-result-title">
+                <h3 id="zoning-result-title" class="ui-section-title">Kết quả</h3>
+                <div id="zoning-result" class="zoning-result" aria-live="polite"><p class="ui-empty">Chưa chạy. Làm 3 bước ở trên rồi bấm “Chạy phân vùng”.</p></div>
+            </section>
+<details class="ui-group" data-group="zonal">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Thống kê theo xã/phường, tỉnh</span><span class="ui-group-hint">cần nhập ranh giới hành chính</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <p class="workspace-status">Nhập ranh giới xã/phường hoặc tỉnh (Shapefile/GeoJSON ở tab Công cụ), rồi xếp hạng đơn vị theo tỷ lệ một vùng.</p>
+        <select id="zonal-source" class="input-field" aria-label="Lớp ranh giới"></select>
+        <select id="zonal-sort" class="input-field" aria-label="Vùng dùng để xếp hạng"></select>
+        <button class="environment-small-btn is-primary" type="button" onclick="runZonalStatistics()">Thống kê &amp; xếp hạng</button>
+        <div id="zonal-result" class="zonal-result" aria-live="polite"></div>
+    </div>
+</details>
+        </div>
+
+<!-- TAB: CHUYỂN TỌA ĐỘ VN-2000 -->
+        <div class="tab-content coords-tab-content" id="tab-coords">
+            <div class="section">
+                <span class="workspace-kicker">Hệ tọa độ quốc gia</span>
+                <h3 class="section-title">WGS 84 ⇄ VN-2000</h3>
+                <label class="environment-label" for="coord-mode">Chiều chuyển</label>
+                <select id="coord-mode" class="input-field">
+                    <option value="wgs2vn">WGS 84 (vĩ độ, kinh độ) → VN-2000 (X, Y)</option>
+                    <option value="vn2wgs">VN-2000 (X, Y) → WGS 84</option>
+                </select>
+                <label class="environment-label" for="coord-zone-width">Múi chiếu</label>
+                <select id="coord-zone-width" class="input-field">
+                    <option value="3">Múi 3° (k₀ = 0,9999) · bản đồ địa chính, tỷ lệ lớn</option>
+                    <option value="6">Múi 6° UTM (k₀ = 0,9996) · tỷ lệ nhỏ</option>
+                </select>
+                <div id="coord-tm3-fields">
+                    <label class="environment-label" for="coord-meridian">Kinh tuyến trục (TT 973/2001)</label>
+                    <select id="coord-meridian" class="input-field"></select>
+                </div>
+                <div id="coord-custom-fields" class="zoning-grid-2" hidden>
+                    <label class="environment-label">Độ<input id="coord-meridian-deg" class="input-field" type="number" min="100" max="120" value="108"></label>
+                    <label class="environment-label">Phút<input id="coord-meridian-min" class="input-field" type="number" min="0" max="59" value="15"></label>
+                </div>
+                <div id="coord-utm-fields" hidden>
+                    <label class="environment-label" for="coord-utm-zone">Múi UTM</label>
+                    <select id="coord-utm-zone" class="input-field">
+                        <option value="48">Múi 48 (kinh tuyến trục 105°)</option>
+                        <option value="49" selected>Múi 49 (kinh tuyến trục 111°)</option>
+                    </select>
+                </div>
+                <label class="environment-label" for="coord-input">Tọa độ (mỗi dòng một điểm)</label>
+                <textarea id="coord-input" class="input-field coord-input" rows="5" spellcheck="false">13.767, 109.25</textarea>
+                <div class="workspace-button-row">
+                    <button class="environment-small-btn is-primary" type="button" onclick="convertCoordinates()">Chuyển đổi</button>
+                    <button class="environment-small-btn" type="button" onclick="startCoordPick()">Lấy từ bản đồ</button>
+                </div>
+                <div id="coord-output" class="coord-output" aria-live="polite"></div>
+                <p class="workspace-status">Kinh tuyến trục theo Thông tư 973/2001/TT-TCĐC (đơn vị hành chính năm 2001). Sau sáp nhập tỉnh 2025, kiểm tra văn bản hướng dẫn mới của địa phương trước khi dùng cho hồ sơ pháp lý.</p>
+            </div>
+        </div>
+
+<!-- TAB: GIÁM SÁT MÔI TRƯỜNG -->
+        <div class="tab-content monitor-tab-content" id="tab-monitor">
+            <p class="tab-intro"><strong>2 bước:</strong> chọn mục đích theo dõi, rồi bấm Phân tích. Máy nạp đúng bộ lớp cần thiết và viết kết luận có số liệu.</p>
+            <ol class="wizard">
+<li class="wizard-step"><span class="wizard-num" aria-hidden="true">1</span><div class="wizard-body"><h4 class="wizard-title">Mục đích theo dõi</h4>
+<div id="purpose-tiles" class="purpose-tiles" role="radiogroup" aria-label="Mục đích theo dõi"></div>
+<select id="monitor-purpose" class="input-field" hidden aria-hidden="true"></select>
+<div id="monitor-purpose-stack" class="monitor-stack" aria-label="Bộ lớp đề xuất"></div>
+</div></li>
+<li class="wizard-step"><span class="wizard-num" aria-hidden="true">2</span><div class="wizard-body"><h4 class="wizard-title">Phân tích</h4>
+<button id="monitor-run" class="btn btn-primary" type="button" onclick="runMonitorPurpose()">Nạp lớp &amp; phân tích</button>
+<p id="monitor-stack-status" class="workspace-status" role="status" aria-live="polite"></p>
+</div></li>
+            </ol>
+            <section class="ui-results" aria-labelledby="monitor-result-title">
+                <div class="ui-results-head"><h3 id="monitor-result-title" class="ui-section-title">Kết luận</h3><button class="ui-btn-text" type="button" onclick="renderPurposeConclusions()">Cập nhật</button></div>
+                <div id="monitor-conclusions" class="monitor-conclusions" aria-live="polite"></div>
+            </section>
+<details class="ui-group" data-group="point">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Phân tích tại một điểm</span><span class="ui-group-hint">cao độ, mực nước, không khí</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <label class="environment-label" for="monitor-lowland-threshold">Ngưỡng vùng thấp (m, EGM2008)</label>
+        <input id="monitor-lowland-threshold" class="input-field" type="number" step="0.5" value="5">
+        <button id="monitor-point-btn" class="btn btn-primary" type="button" onclick="startPointAnalysis()">📍 Chọn điểm phân tích</button>
+        <div id="monitor-point-report" class="monitor-report" aria-live="polite"></div>
+    </div>
+</details>
+<details class="ui-group" data-group="tide">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 20c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 3v7"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Trạm triều &amp; mực nước biển</span><span class="ui-group-hint">PSMSL 1957–2024 · IOC</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <div class="workspace-button-row">
+            <button class="environment-small-btn is-primary" type="button" onclick="loadTideStations()">Hiện 7 trạm PSMSL</button>
+            <button class="environment-small-btn" type="button" onclick="loadIocTideStations()">Hiện trạm IOC (thời gian thực)</button>
+        </div>
+        <div id="tide-station-list" class="tide-station-list"></div>
+        <div id="tide-series-panel" class="tide-series-panel" aria-live="polite"></div>
+    </div>
+</details>
+<details class="ui-group" data-group="datum">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 20V8l5-4 5 4v12M10 14h4"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Mặt chuẩn cao độ (vertical datum)</span><span class="ui-group-hint">EGM2008, Hòn Dấu, MSL</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <label class="environment-label" for="datum-target">Datum đích hiển thị</label>
+        <select id="datum-target" class="input-field">
+                    <option value="Chưa khai báo">Chưa khai báo</option>
+                    <option value="VN-2000 / Hòn Dấu">VN-2000 / Hòn Dấu</option>
+                    <option value="EGM2008">EGM2008</option>
+                    <option value="MSL">Mực nước biển trung bình (MSL)</option>
+                    <option value="Khác">Khác / xem metadata</option>
+        </select>
+        <label class="environment-label" for="datum-offset">Độ lệch Δ từ EGM2008 sang datum đích (m)</label>
+        <input id="datum-offset" class="input-field" type="number" step="0.001" placeholder="Lấy từ mốc đo nối hoặc hồ sơ trạm">
+        <div id="datum-conversion" class="datum-conversion"></div>
+        <details class="environment-sources datum-reference">
+            <summary>Các mặt chuẩn cao độ thường gặp</summary>
+            <div id="datum-table" class="datum-table"></div>
+        </details>
+    </div>
+</details>
+<details class="ui-group" data-group="gbif">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15Zm0 0 7-7"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Đa dạng sinh học theo năm</span><span class="ui-group-hint">GBIF</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <button class="environment-small-btn is-primary" type="button" onclick="loadGbifYearFacet()">Thống kê ghi nhận GBIF theo năm</button>
+        <div id="gbif-year-chart" class="gbif-year-chart" aria-live="polite"></div>
+    </div>
+</details>
+<details class="ui-group" data-group="osm">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14m6-12v14"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Đối tượng OSM theo chủ đề</span><span class="ui-group-hint">rừng ngập mặn, ao nuôi, ruộng muối</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <div class="osm-theme-row">
+            <select id="osm-theme" class="input-field" aria-label="Chủ đề OSM">
+                <option value="mangrove">Rừng ngập mặn</option>
+                <option value="aquaculture">Nuôi trồng thủy sản</option>
+                <option value="salt">Ruộng muối</option>
+                <option value="wetland">Đất ngập nước (mọi loại)</option>
+                <option value="protected">Khu bảo tồn / bảo vệ</option>
+            </select>
+            <button class="environment-small-btn is-primary" type="button" onclick="loadOsmTheme()">Tải trong khung nhìn</button>
+        </div>
+        <p id="osm-theme-status" class="workspace-status" role="status" aria-live="polite">Cần zoom ≥ 9. Diện tích tính từ polygon OSM, độ đầy đủ phụ thuộc cộng đồng vẽ bản đồ.</p>
+    </div>
+</details>
+<details class="ui-group" data-group="quake">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-5 3 10 3-14 3 12 2-3h4"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Động đất gần đây</span><span class="ui-group-hint">USGS · tự cập nhật</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <p class="workspace-status">Động đất M ≥ 2,5 trong 30 ngày, vùng Biển Đông và bán đảo Đông Dương. Số liệu lấy trực tiếp từ USGS và tự làm mới 10 phút một lần khi lớp đang mở.</p>
+        <button class="environment-small-btn is-primary" type="button" onclick="loadUsgsEarthquakes()">Hiện động đất USGS</button>
+        <p id="usgs-status" class="workspace-status" role="status" aria-live="polite"></p>
+    </div>
+</details>
+        </div>
+
+<!-- TAB: TÀI LIỆU -->
+        <div class="tab-content research-tab-content" id="tab-research">
+            <p class="tab-intro"><strong>Tra cứu bài báo</strong> theo đúng chủ đề bạn đang làm trên bản đồ. Máy tự nhận từ khóa từ lớp đã bật, kết quả phân vùng, mục đích giám sát và công cụ đã dùng.</p>
+            <section class="ui-card">
+                <div class="ui-card-head"><h3 class="ui-card-title">Từ khóa nhận diện từ thao tác</h3><button class="ui-btn-text" type="button" onclick="refreshKeywordChips()">Làm mới</button></div>
+                <div id="kw-chips" class="kw-chips" aria-live="polite"></div>
+                <div class="ui-subtitle">Chủ đề lập bản đồ</div>
+                <div id="kw-topics" class="kw-chips"></div>
+            </section>
+            <section class="ui-card">
+                <label class="environment-label" for="lit-query">Câu tìm kiếm (tiếng Anh cho kết quả rộng nhất)</label>
+                <div class="lit-search-row">
+                    <input id="lit-query" class="input-field" type="search" placeholder="vd. mangrove mapping remote sensing Vietnam">
+                    <button id="lit-search" class="ui-btn ui-btn-primary" type="button" onclick="searchLiterature()">Tìm</button>
+                </div>
+                <div class="lit-filters">
+                    <label>Từ năm<input id="lit-from" class="input-field" type="number" min="1950" max="2026" value="2010"></label>
+                    <label>Nguồn<select id="lit-source" class="input-field"><option value="openalex">OpenAlex</option><option value="crossref">Crossref</option></select></label>
+                    <label>Sắp xếp<select id="lit-sort" class="input-field"><option value="relevance">Liên quan nhất</option><option value="cited">Trích dẫn nhiều</option><option value="recent">Mới nhất</option></select></label>
+                    <label class="lit-oa"><input id="lit-oa" type="checkbox"> Chỉ bài đọc miễn phí</label>
+                </div>
+                <p id="lit-status" class="workspace-status" role="status" aria-live="polite">Bấm một từ khóa hoặc gõ câu tìm kiếm rồi bấm “Tìm”.</p>
+                <ol id="lit-results" class="lit-results"></ol>
+            </section>
+<details class="ui-group" data-group="reading">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Danh mục tài liệu đã lưu</span><span class="ui-group-hint">lưu trong trình duyệt này</span></span><span class="ui-group-count" id="lit-saved-count">0</span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <ol id="lit-saved" class="lit-results lit-saved"></ol>
+        <div class="workspace-button-row">
+            <button class="environment-small-btn" type="button" onclick="exportSavedLiterature('bib')">Xuất BibTeX</button>
+            <button class="environment-small-btn" type="button" onclick="exportSavedLiterature('csv')">Xuất CSV</button>
+            <button class="environment-small-btn" type="button" onclick="clearSavedLiterature()">Xóa danh mục</button>
+        </div>
+    </div>
+</details>
+<details class="ui-group" data-group="sources">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Nguồn dữ liệu &amp; API đang dùng</span><span class="ui-group-hint">tổ chức, dữ liệu, tần suất cập nhật</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <div id="api-source-table" class="api-source-table"></div>
+        <details class="environment-sources">
+            <summary>Nguồn dữ liệu và giới hạn</summary>
+            <p><a href="https://nasa-gibs.github.io/gibs-api-docs/" target="_blank" rel="noopener noreferrer">NASA GIBS</a> cung cấp ảnh hiển thị vệ tinh; <a href="https://www.ioc-sealevelmonitoring.org/" target="_blank" rel="noopener noreferrer">IOC</a> cung cấp vị trí trạm; <a href="https://www.gbif.org/developer/occurrence" target="_blank" rel="noopener noreferrer">GBIF</a> cung cấp ghi nhận loài. Điểm nóng là dấu hiệu nhiệt, không xác nhận cháy. Dữ liệu IOC/GBIF không đại diện đầy đủ cho hiện trạng. Không có chuyển đổi vertical datum tự động; xác minh metadata trước khi so sánh cao độ.</p>
+        </details>
+    </div>
+</details>
+        </div>
+
+        <div class="tab-content" id="tab-services">
+            <div class="section">
+                <h3 class="section-title">Dịch vụ</h3>
+                <div class="service-tabs">
+                    <button class="service-tab active" data-service="weather" onclick="switchService('weather')">🌤️ Thời tiết</button>
+                    <button class="service-tab" data-service="gas" onclick="switchService('gas')">⛽ Xăng</button>
+                    <button class="service-tab" data-service="hospital" onclick="switchService('hospital')">🏥 Bệnh viện</button>
+                    <button class="service-tab" data-service="university" onclick="switchService('university')">🎓 Đại học</button>
+                    <button class="service-tab" data-service="restaurant" onclick="switchService('restaurant')">🍽️ Nhà hàng</button>
+                </div>
+            </div>
+
+            <div class="section legacy-hidden" aria-hidden="true">
+                <h3 class="section-title">Lớp bản đồ</h3>
+                <div class="basemap-selector">
+                    <div class="basemap-option active" onclick="toggleLayer('street')" data-layer="street" title="Bản đồ đường phố">
+                        <div class="basemap-preview street-preview"></div>
+                        <span class="basemap-label">Đường Phố</span>
+                    </div>
+                    <div class="basemap-option" onclick="toggleLayer('satellite')" data-layer="satellite" title="Bản đồ vệ tinh">
+                        <div class="basemap-preview satellite-preview"></div>
+                        <span class="basemap-label">Vệ Tinh</span>
+                    </div>
+                    <div class="basemap-option" onclick="toggleLayer('terrain')" data-layer="terrain" title="Bản đồ địa hình">
+                        <div class="basemap-preview terrain-preview"></div>
+                        <span class="basemap-label">Địa Hình</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div id="service-info" class="info-board">
+                    <p style="text-align: center; color: #999; font-size: 12px;">Chọn một dịch vụ ở trên</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-content" id="tab-routing">
+            <div class="section">
+                <h3 class="section-title">🛣️ Tìm Đường</h3>
+                <input type="text" id="start-location" class="input-field" placeholder="Điểm đi (Click bản đồ)" readonly>
+                <input type="text" id="end-location" class="input-field" placeholder="Điểm đến (Click bản đồ)" readonly>
+                <button class="btn btn-primary" onclick="calculateRoute()">🧭 Tính toán đường</button>
+            </div>
+
+            <div class="section legacy-hidden" aria-hidden="true">
+                <h3 class="section-title">🗺️ Lớp bản đồ</h3>
+                <div class="basemap-selector">
+                    <div class="basemap-option active" onclick="toggleLayer('street')" data-layer="street" title="Bản đồ đường phố">
+                        <div class="basemap-preview street-preview"></div>
+                        <span class="basemap-label">Đường phố</span>
+                    </div>
+                    <div class="basemap-option" onclick="toggleLayer('satellite')" data-layer="satellite" title="Bản đồ vệ tinh">
+                        <div class="basemap-preview satellite-preview"></div>
+                        <span class="basemap-label">Vệ tinh</span>
+                    </div>
+                    <div class="basemap-option" onclick="toggleLayer('terrain')" data-layer="terrain" title="Bản đồ địa hình">
+                        <div class="basemap-preview terrain-preview"></div>
+                        <span class="basemap-label">Địa hình</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section">
+                <div id="routing-info" class="info-board">
+                    <p style="text-align: center; color: #999; font-size: 12px;">Click bản đồ để chọn điểm đi và đến</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-content" id="tab-tools">
+            <p class="tab-intro"><strong>Chọn một công cụ.</strong> Đo đạc và mặt cắt mở thành cửa sổ nhỏ ở góc trên bên trái bản đồ.</p>
+            <div class="tool-grid">
+                <button type="button" class="tool-tile" onclick="openMeasureTool('line')"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21H3v-4Z"/><path d="m8 12 2 2m1-5 2 2m1-5 2 2"/></svg></span><strong>Đo đạc</strong><span>Điểm, tuyến, đa giác</span></button>
+                <button type="button" class="tool-tile" onclick="openProfileTool()"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 8 10l4 5 3-4 7 9H2Z"/></svg></span><strong>Mặt cắt địa hình</strong><span>Cao độ dọc tuyến</span></button>
+                <button type="button" class="tool-tile" onclick="switchMainTab('coords')"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></span><strong>Chuyển tọa độ</strong><span>WGS 84 ⇄ VN-2000</span></button>
+                <button type="button" class="tool-tile" onclick="toggleAddPOI()"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg></span><strong>Điểm khảo sát</strong><span>Ghi điểm lấy mẫu, xả thải</span></button>
+                <button type="button" class="tool-tile" onclick="openToolGroup('draw')"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 6-3 11H7L4 9z"/></svg></span><strong>Vẽ vùng</strong><span>Polygon, polyline</span></button>
+                <button type="button" class="tool-tile" onclick="openLayerGroup('mydata')"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 20h16"/></svg></span><strong>Nhập dữ liệu</strong><span>KMZ, SHP, GeoJSON</span></button>
+                <button type="button" class="tool-tile" onclick="switchMainTab('routing')"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 16V10a4 4 0 0 1 4-4h6M18 8v6a4 4 0 0 1-4 4H8"/></svg></span><strong>Chỉ đường</strong><span>Đường đi giữa 2 điểm</span></button>
+                <button type="button" class="tool-tile" onclick="switchMainTab('services')"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h16l-1 11H5zM8 9V6a4 4 0 0 1 8 0v3"/></svg></span><strong>Dịch vụ quanh đây</strong><span>Thời tiết, bệnh viện…</span></button>
+                <button type="button" class="tool-tile" onclick="openToolGroup('favorites')"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></span><strong>Yêu thích</strong><span>Điểm đã lưu</span></button>
+                <button type="button" class="tool-tile" onclick="openToolGroup('export')"><span class="tool-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/></svg></span><strong>Xuất điểm</strong><span>GeoJSON, CSV</span></button>
+            </div>
+<details class="ui-group" data-group="draw">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 6-3 11H7L4 9z"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Vẽ trên bản đồ</span><span class="ui-group-hint">polygon dùng làm AOI</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <div class="ui-btn-grid">
+            <button class="ui-btn" type="button" onclick="toggleDrawing('polygon')">Vẽ polygon</button>
+            <button class="ui-btn" type="button" onclick="toggleDrawing('polyline')">Vẽ polyline</button>
+        </div>
+        <button class="ui-btn-text" type="button" onclick="clearAllDrawings()">Xóa tất cả hình vẽ</button>
+        <p class="ui-note">Polygon vẽ xong có thể dùng làm vùng nghiên cứu (AOI) ở tab Lớp dữ liệu.</p>
+    </div>
+</details>
+<details class="ui-group" data-group="favorites">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.5 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Địa điểm yêu thích</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+                <div id="favorites-list" class="favorites-container">
+                    <p style="text-align: center; color: #999; font-size: 12px;">Chưa có địa điểm yêu thích</p>
+                </div>
+                <button id="favorite-current-btn" class="ui-btn ui-btn-block" type="button" onclick="addCurrentMarkerToFavorites()" disabled>Lưu điểm tìm kiếm vào yêu thích</button>
+                <button class="ui-btn-text" type="button" onclick="clearAllFavorites()">Xóa tất cả</button>
+    </div>
+</details>
+<details class="ui-group" data-group="export">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m-5-5 5 5 5-5M4 20h16"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Xuất điểm đã thêm</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <div class="ui-btn-grid">
+            <button class="ui-btn" type="button" onclick="exportMarkersAsGeoJSON()">GeoJSON</button>
+            <button class="ui-btn" type="button" onclick="exportMarkersAsCSV()">CSV</button>
+        </div>
+    </div>
+</details>
+            <div class="legacy-hidden" aria-hidden="true">
+            <div id="measurement-controls">
+                <button class="btn btn-primary" onclick="startDistanceMeasure()" style="margin-bottom: 8px; width: 100%;">📏 Đo Khoảng Cách</button>
+                <button class="btn btn-secondary" onclick="clearDistanceMeasure()" style="width: 100%;">Clear Đo Lường</button>
+            </div>
+            <div id="measurement-result" style="display: none; margin-top: 10px; padding: 12px; background: #f0f4ff; border-left: 4px solid #667eea; border-radius: 4px;">
+                <p id="measurement-result-text" style="margin: 0 0 10px 0; font-size: 14px; color: #333; font-weight: 500;"></p>
+                <button class="btn btn-secondary" onclick="closeMeasurementResult()" style="width: 100%;">❌ Thoát Xem</button>
+            </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="coord-display" style="display: none;">
+        <div class="coord-header">📍 Vị Trí Hiện Tại</div>
+        <div class="coord-body">
+            <div class="coord-item">
+                <span class="coord-label">Lat:</span>
+                <span id="coord-text">-</span>
+            </div>
+
+            <div class="coord-item">
+                <span class="coord-label">Lng:</span>
+                <span id="zoom-text">-</span>
+            </div>
+            <div class="coord-item">
+                <span class="coord-label">Zoom:</span>
+                <span id="zoom-level">13</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Góc trên-trái bản đồ: cửa sổ công cụ (plugin) -->
+    <div class="map-dock map-dock-top-left" id="dock-top-left">
+        <section id="tool-measure" class="tool-window" hidden aria-labelledby="tool-measure-title">
+            <header class="tool-window-head"><span class="tool-window-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21H3v-4Z"/><path d="m8 12 2 2m1-5 2 2m1-5 2 2"/></svg></span><h3 id="tool-measure-title">Đo đạc</h3><button type="button" class="tool-window-close" onclick="closeToolWindow('measure')" aria-label="Đóng công cụ đo">×</button></header>
+            <div class="tool-window-body">
+                <div class="seg" id="measure-mode" role="radiogroup" aria-label="Kiểu đo">
+                    <button type="button" role="radio" data-mode="point" aria-checked="false">Điểm</button>
+                    <button type="button" role="radio" data-mode="line" class="is-on" aria-checked="true">Tuyến</button>
+                    <button type="button" role="radio" data-mode="polygon" aria-checked="false">Đa giác</button>
+                </div>
+                <p class="tool-hint" id="measure-hint">Bấm lên bản đồ để thêm điểm.</p>
+                <dl class="tool-stats" id="measure-stats"></dl>
+                <ol class="tool-vertices" id="measure-vertices"></ol>
+                <div class="tool-links" id="measure-links" hidden><button type="button" class="ui-btn-text" onclick="exportMeasure('csv')">Xuất CSV</button><button type="button" class="ui-btn-text" onclick="exportMeasure('geojson')">Xuất GeoJSON</button></div>
+            </div>
+            <footer class="tool-window-foot">
+                <button type="button" class="ui-btn ui-btn-primary" id="measure-done" onclick="finishMeasure()">Hoàn tất</button>
+                <button type="button" class="ui-btn" onclick="undoMeasure()">Lùi 1 điểm</button>
+                <button type="button" class="ui-btn" onclick="clearMeasure()">Xóa</button>
+            </footer>
+        </section>
+        <section id="tool-profile" class="tool-window" hidden aria-labelledby="tool-profile-title">
+            <header class="tool-window-head"><span class="tool-window-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 8 10l4 5 3-4 7 9H2Z"/></svg></span><h3 id="tool-profile-title">Mặt cắt địa hình</h3><button type="button" class="tool-window-close" onclick="closeToolWindow('profile')" aria-label="Đóng mặt cắt">×</button></header>
+            <div class="tool-window-body">
+                <p class="tool-hint">Bấm lần lượt các điểm của tuyến trên bản đồ, rồi bấm “Vẽ mặt cắt”. Máy lấy 100 điểm cao độ dọc tuyến.</p>
+                <p id="profile-status" class="workspace-status" role="status" aria-live="polite"></p>
+                <div class="seg seg-small" id="profile-marks" role="group" aria-label="Đánh dấu trên tuyến" hidden>
+                    <button type="button" data-mark="start">Điểm đầu</button>
+                    <button type="button" data-mark="max">Cao nhất</button>
+                    <button type="button" data-mark="min">Thấp nhất</button>
+                    <button type="button" data-mark="slope">Dốc nhất</button>
+                </div>
+                <div id="profile-chart" class="profile-chart"></div>
+            </div>
+            <footer class="tool-window-foot">
+                <button type="button" id="profile-finish" class="ui-btn ui-btn-primary" onclick="finishTerrainProfile()" disabled>Vẽ mặt cắt</button>
+                <button type="button" class="ui-btn" onclick="startTerrainProfile()">Tuyến mới</button>
+                <button type="button" class="ui-btn" onclick="clearTerrainProfile()">Xóa</button>
+            </footer>
+        </section>
+    </div>
+
+    <!-- Góc trên-phải: thanh công cụ bản đồ + thông tin điểm -->
+    <div class="map-dock map-dock-top-right" id="dock-top-right">
+        <aside id="identify-panel" class="identify-panel" aria-label="Thông tin điểm" hidden>
+            <div class="identify-head">
+                <strong>Thông tin điểm</strong>
+                <button type="button" onclick="closeIdentify()" aria-label="Đóng thông tin điểm">×</button>
+            </div>
+            <div id="identify-body" class="identify-body"></div>
+        </aside>
+        <div class="map-toolbar" id="map-toolbar" role="toolbar" aria-label="Công cụ bản đồ">
+            <div class="map-toolbar-group" id="map-toolbar-zoom"></div>
+            <div class="map-toolbar-group">
+                <button type="button" class="mt-btn" onclick="zoomToEnvironmentRegion()" title="Về vùng quan sát" aria-label="Về vùng quan sát"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/></svg></button>
+                <button type="button" class="mt-btn" onclick="geoLocate()" title="Vị trí của tôi" aria-label="Vị trí của tôi"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg></button>
+            </div>
+            <div class="map-toolbar-group">
+                <button type="button" class="mt-btn" data-tool="measure" onclick="openMeasureTool('line')" title="Đo đạc" aria-label="Đo đạc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21H3v-4Z"/><path d="m8 12 2 2m1-5 2 2m1-5 2 2"/></svg></button>
+                <button type="button" class="mt-btn" data-tool="profile" onclick="openProfileTool()" title="Mặt cắt địa hình" aria-label="Mặt cắt địa hình"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 8 10l4 5 3-4 7 9H2Z"/></svg></button>
+                <button type="button" class="mt-btn" onclick="toggleDrawing('polygon')" title="Vẽ polygon (AOI)" aria-label="Vẽ polygon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 6-3 11H7L4 9z"/></svg></button>
+                <span class="mt-fab-slot" id="mt-fab-slot"></span>
+            </div>
+            <div class="map-toolbar-group">
+                <button type="button" class="mt-btn" onclick="clearMapGraphics()" title="Xóa đo, vẽ, mặt cắt" aria-label="Xóa đo, vẽ và mặt cắt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 15 9-9 7 7-6 6H8z"/><path d="M14 19h7"/></svg></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Dải dưới bản đồ: chú giải (trái) · thời gian (giữa) · bản đồ nền (phải) -->
+    <div class="map-dock map-dock-bottom" id="dock-bottom">
+        <div class="dock-slot dock-left" id="dock-left">
+            <aside id="map-legend" class="map-legend" aria-label="Chú giải lớp đang bật" hidden>
+                <div class="map-legend-head">
+                    <span>Chú giải lớp đang bật</span>
+                    <button type="button" class="map-legend-toggle" onclick="toggleMapLegend()" aria-expanded="true" aria-label="Thu gọn chú giải">–</button>
+                </div>
+                <div id="map-legend-body" class="map-legend-body"></div>
+            </aside>
+            <div id="scale-slot" class="scale-slot"></div>
+        </div>
+        <div class="dock-slot dock-center">
+            <div id="map-timeline" class="map-timeline" hidden>
+                <span class="tl-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+                <button type="button" class="tl-btn" onclick="stepEnvironmentalTime(-1)" aria-label="Năm trước" title="Năm trước">‹</button>
+                <div class="tl-track">
+                    <input id="workspace-time-slider" class="workspace-range tl-range" type="range" min="2000" max="2026" value="2026" aria-label="Năm dữ liệu đồng bộ">
+                    <div class="tl-phases" aria-hidden="true"><span class="phase-1">2000–09</span><span class="phase-2">2010–19</span><span class="phase-3">2020–nay</span></div>
+                </div>
+                <button type="button" class="tl-btn" onclick="stepEnvironmentalTime(1)" aria-label="Năm sau" title="Năm sau">›</button>
+                <button type="button" id="tl-play" class="tl-btn tl-play" onclick="toggleEnvironmentalTimePlayback()" aria-label="Phát chuỗi năm" title="Phát chuỗi năm">▶</button>
+                <div id="map-time-badge" class="map-time-badge" aria-live="polite" hidden></div>
+                <span id="workspace-time-value" class="tl-value" hidden>—</span>
+            </div>
+        </div>
+        <div class="dock-slot dock-right">
+            <div class="basemap-switch" id="basemap-switch">
+                <button type="button" class="bm-current" id="bm-current" onclick="toggleBasemapSwitch()" aria-expanded="false" aria-controls="bm-options" title="Đổi bản đồ nền"><span class="bm-thumb street-preview" id="bm-current-thumb"></span><span class="bm-label">Nền</span></button>
+                <div class="bm-options" id="bm-options" hidden>
+                    <button type="button" class="bm-option" data-layer="street" onclick="pickBasemap('street')"><span class="bm-thumb street-preview"></span>Đường phố</button>
+                    <button type="button" class="bm-option" data-layer="satellite" onclick="pickBasemap('satellite')"><span class="bm-thumb satellite-preview"></span>Vệ tinh</button>
+                    <button type="button" class="bm-option" data-layer="terrain" onclick="pickBasemap('terrain')"><span class="bm-thumb terrain-preview"></span>Địa hình</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer id="map-status-bar" class="map-statusbar" aria-label="Thông số bản đồ" data-coord-format="decimal">
+        <button type="button" class="sb-item sb-coords" onclick="copyStatusCoordinates()" title="Bấm để sao chép tọa độ con trỏ">
+            <span class="sb-label">WGS 84</span><strong id="sb-latlng">—</strong><em id="sb-copy-feedback" class="sb-feedback"></em>
+        </button>
+        <div class="sb-item" data-priority="2"><span class="sb-label" id="sb-vn2000-label">VN-2000 / UTM</span><strong id="sb-vn2000">—</strong></div>
+        <div class="sb-item" data-priority="1"><span class="sb-label">Cao độ</span><strong id="sb-elevation" title="Bấm một điểm trên bản đồ để lấy cao độ">Bấm bản đồ</strong></div>
+        <div class="sb-item" data-priority="2"><span class="sb-label">Tỷ lệ</span><strong id="sb-scale">—</strong></div>
+        <div class="sb-item" data-priority="3"><span class="sb-label">Zoom</span><strong id="map-zoom-status">—</strong></div>
+        <div class="sb-item" data-priority="3"><span class="sb-label">Datum</span><strong id="map-datum-status">Chưa khai báo</strong></div>
+        <div class="sb-item" data-priority="3"><span class="sb-label">Năm</span><strong id="sb-sync-year">—</strong></div>
+        <div class="sb-item" data-priority="3"><span class="sb-label">Lớp</span><strong id="map-layer-status">0</strong></div>
+        <div class="sb-item sb-net" data-priority="3"><span class="sb-dot" id="sb-net-dot"></span><strong id="sb-network">Trực tuyến</strong></div>
+        <button type="button" id="sb-more-btn" class="sb-item sb-more" onclick="toggleStatusDetails()" aria-expanded="false" aria-controls="sb-details" title="Thông tin chi tiết">ⓘ</button>
+        <div id="sb-details" class="sb-details" hidden>
+            <dl>
+                <dt>Tọa độ</dt><dd><button type="button" class="environment-small-btn" onclick="toggleStatusCoordFormat()">Đổi thập phân ↔ độ-phút-giây</button></dd>
+                <dt>Tâm bản đồ</dt><dd id="map-center-status">-</dd>
+                <dt>Bản đồ nền</dt><dd id="map-basemap-status">-</dd>
+                <dt>Năm các lớp</dt><dd id="map-period-status">-</dd>
+                <dt>Ô bản đồ</dt><dd><span class="sb-dot" id="sb-tiles-dot"></span><span id="sb-tiles">—</span></dd>
+                <dt>Cập nhật lúc</dt><dd id="sb-updated">—</dd>
+                <dt>Hệ hiển thị</dt><dd>EPSG:3857 · tọa độ nhập EPSG:4326</dd>
+                <dt>VN-2000</dt><dd>EPSG:3405 (48N) / 3406 (49N), chọn theo kinh độ 108°E</dd>
+                <dt>Cao độ</dt><dd>Copernicus DEM GLO-90 (DSM, EGM2008) qua Open-Meteo</dd>
+            </dl>
+            <p>Bản đồ tham khảo · không thay thế dữ liệu khảo sát/trắc địa.</p>
+        </div>
+    </footer>
+
+    <div id="routing-legend" class="routing-legend">
+        <div class="legend-header">
+            <span>🗺️ Chú Thích</span>
+            <button class="legend-close" onclick="closeRoutingLegend()">&times;</button>
+        </div>
+        <div class="legend-body">
+            <div class="legend-item">
+                <span class="legend-icon" style="background: #34a853;"></span>
+                <span class="legend-text">Điểm Đi</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-icon" style="background: #ea4335;"></span>
+                <span class="legend-text">Điểm Đến</span>
+            </div>
+            <div class="legend-item">
+                <span class="legend-icon" style="background: #667eea;"></span>
+                <span class="legend-text">Tuyến Đường</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="routing-dashboard" class="routing-dashboard">
+        <div class="routing-header">
+            <span>🧭 Thông Tin Đường</span>
+            <button class="routing-close" onclick="closeRoutingDashboard()">&times;</button>
+        </div>
+        <div class="routing-body">
+            <div class="routing-item">
+                <strong style="color: #34a853;">🟢 Điểm đi</strong>
+                <span id="routing-start">-</span>
+            </div>
+            <div class="routing-item">
+                <strong style="color: #ea4335;">🔴 Điểm đến</strong>
+                <span id="routing-end">-</span>
+            </div>
+            <div class="routing-item">
+                <strong style="color: #667eea;">📏 Quãng đường</strong>
+                <span id="routing-distance">-</span>
+            </div>
+            <div class="routing-item">
+                <strong style="color: #f57c00;">⏱️ Thời gian</strong>
+                <span id="routing-time">-</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="route-steps-panel" class="route-steps-panel">
+        <div class="route-steps-header">
+            <span>📝 Chi tiết đường Đi</span>
+            <button class="route-steps-close" onclick="closeRouteStepsPanel()">&times;</button>
+        </div>
+        <div id="route-steps-content" class="route-steps-content">
+            <p class="route-steps-placeholder">Bấm "Tính Toán Đường" để hiển thị từng bước chỉ dẫn.</p>
+        </div>
+    </div>
+
+    <!-- Combined FAB Button: Add POI / Add to Favorites -->
+    <button id="fab-main-btn" class="fab-btn" onclick="toggleFABMode()" title="Thêm địa điểm">+</button>
+    <div id="fab-status" class="fab-status">Chế độ: Thêm Địa Điểm</div>
+
+    <!-- Hướng dẫn nhanh -->
+    <div id="guide" class="guide" hidden role="dialog" aria-modal="true" aria-labelledby="guide-title">
+        <div class="guide-card">
+            <header class="tool-window-head"><span class="tool-window-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7M12 17h.01"/></svg></span><h3 id="guide-title">Hướng dẫn 4 bước</h3><button type="button" class="tool-window-close" onclick="closeGuide()" aria-label="Đóng hướng dẫn">×</button></header>
+            <ol class="guide-steps">
+                <li><strong>Chọn lớp.</strong> Mở <em>Lớp dữ liệu</em> ở thanh bên trái, tích vào ô của lớp muốn xem (ví dụ “Lớp phủ đất IGBP”).</li>
+                <li><strong>Chọn năm.</strong> Kéo thanh thời gian ở cạnh dưới bản đồ. Màu thanh cho biết giai đoạn: vàng 2000–2009, xanh 2010–2019, chàm 2020–nay.</li>
+                <li><strong>Bấm vào bản đồ.</strong> Bảng “Thông tin chi tiết điểm” hiện tọa độ WGS 84 và VN-2000, cao độ và giá trị các lớp tại điểm đó.</li>
+                <li><strong>Phân tích.</strong> <em>Phân vùng</em> chia khu vực thành 10 loại vùng; <em>Giám sát</em> viết kết luận theo mục đích; <em>Tài liệu</em> tìm bài báo theo từ khóa máy nhận ra.</li>
+            </ol>
+            <footer class="tool-window-foot"><button type="button" class="ui-btn ui-btn-primary" onclick="closeGuide(); railSelect('layers')">Bắt đầu với Lớp dữ liệu</button><button type="button" class="ui-btn" onclick="closeGuide()">Đóng</button></footer>
+        </div>
+    </div>
+
+
+    <script src="all-scripts.js"></script>
+    
+    <!-- Auth Helper Functions -->
+    <script>
+        function switchProfileTab(tab) {
+            // Hide all tabs
+            document.getElementById('profile-info-tab').classList.remove('active');
+            document.getElementById('profile-security-tab').classList.remove('active');
+            
+            // Remove active from buttons
+            document.querySelectorAll('.auth-tab-btn').forEach(btn => btn.classList.remove('active'));
+            
+            // Show selected tab
+            if (tab === 'info') {
+                document.getElementById('profile-info-tab').classList.add('active');
+                document.querySelectorAll('.auth-tab-btn')[0].classList.add('active');
+            } else if (tab === 'security') {
+                document.getElementById('profile-security-tab').classList.add('active');
+                document.querySelectorAll('.auth-tab-btn')[1].classList.add('active');
+            }
+        }
+    </script>
+</body>
+</html>

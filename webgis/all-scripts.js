@@ -28,15 +28,59 @@ let measurementPolyline = null; // For distance measurement
 let isMeasuring = false; // Measurement mode flag
 let measurementPoints = []; // Points for measurement
 
-const mapLayers = {
-    street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', pane: 'basemapPane' }),
-    satellite: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { 
-        maxZoom: 18,
-        attribution: 'Esri',
-        pane: 'basemapPane'
-    }),
-    terrain: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, pane: 'basemapPane' })
+/* Tile layer that walks a list of providers when one keeps failing.
+   tile.openstreetmap.org refuses requests without a Referer (WebGis.html opened as file://),
+   so OSM is the last resort for "Đường phố", not the first. */
+const FailoverTileLayer = L.TileLayer.extend({
+    initialize(sources, options) {
+        this._sources = sources;
+        this._sourceIndex = 0;
+        this._tileOk = 0;
+        this._tileErr = 0;
+        L.TileLayer.prototype.initialize.call(this, sources[0].url, { ...options, ...sources[0].options });
+        this.on('tileload', () => { this._tileOk += 1; });
+        this.on('tileerror', this._onTileFailure, this);
+    },
+    _onTileFailure() {
+        this._tileErr += 1;
+        // Switch only when the provider has produced nothing yet: a few bad tiles on a working server are normal
+        if (this._tileOk > 0 || this._tileErr < 4 || this._sourceIndex >= this._sources.length - 1) return;
+        const previous = this._sources[this._sourceIndex];
+        this._sourceIndex += 1;
+        const next = this._sources[this._sourceIndex];
+        this._tileErr = 0;
+        if (this._map?.attributionControl && previous.options.attribution) this._map.attributionControl.removeAttribution(previous.options.attribution);
+        L.setOptions(this, { subdomains: 'abc', ...next.options });
+        if (typeof this.options.subdomains === 'string') this.options.subdomains = this.options.subdomains.split('');
+        if (this._map?.attributionControl && next.options.attribution) this._map.attributionControl.addAttribution(next.options.attribution);
+        this.setUrl(next.url);
+        this.fire('providerchange', { from: previous.label, to: next.label });
+    },
+    providerLabel() {
+        return this._sources[this._sourceIndex].label;
+    }
+});
+const OSM_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const BASEMAP_PROVIDERS = {
+    street: [
+        { label: 'CARTO Voyager', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', options: { subdomains: 'abcd', maxNativeZoom: 20, attribution: `${OSM_ATTR} © CARTO` } },
+        { label: 'Esri World Street Map', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', options: { maxNativeZoom: 19, attribution: 'Esri, HERE, Garmin, © OpenStreetMap' } },
+        { label: 'OpenStreetMap', url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', options: { subdomains: 'abc', maxNativeZoom: 19, attribution: OSM_ATTR } }
+    ],
+    satellite: [
+        { label: 'Esri World Imagery', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', options: { maxNativeZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics' } }
+    ],
+    terrain: [
+        { label: 'OpenTopoMap', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', options: { subdomains: 'abc', maxNativeZoom: 17, attribution: `${OSM_ATTR}, SRTM · © OpenTopoMap (CC-BY-SA)` } },
+        { label: 'Esri World Topographic', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', options: { maxNativeZoom: 19, attribution: 'Esri, HERE, Garmin, USGS' } }
+    ],
+    light: [
+        { label: 'CARTO Positron', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png', options: { subdomains: 'abcd', maxNativeZoom: 20, attribution: `${OSM_ATTR} © CARTO` } },
+        { label: 'Esri Light Gray', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', options: { maxNativeZoom: 16, attribution: 'Esri, HERE, Garmin' } }
+    ]
 };
+const mapLayers = Object.fromEntries(Object.entries(BASEMAP_PROVIDERS).map(([key, sources]) =>
+    [key, new FailoverTileLayer(sources, { maxZoom: 20, pane: 'basemapPane' })]));
 
 let currentLayer = 'street';
 
@@ -717,7 +761,7 @@ function openPoiForm(latlng) {
 
 function handleMapClick(e) {
     if (isMeasuring || currentDrawMode || (typeof pointAnalysisArmed !== 'undefined' && pointAnalysisArmed) ||
-        (typeof mapToolState !== 'undefined' && (mapToolState.profile || mapToolState.coordPick))) return;
+        (typeof mapToolState !== 'undefined' && (mapToolState.profile || mapToolState.coordPick || mapToolState.climatePick))) return;
     // Kiểm tra xem có đang trong tab "Chỉ Đường" không
     const isRoutingTab = document.getElementById('tab-routing').classList.contains('active');
     
@@ -2797,9 +2841,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const environmentalSection = document.querySelector('.environmental-section');
     if (layerWorkspace && environmentalSection) layerWorkspace.appendChild(environmentalSection);
     const basemapSources = {
-        street: ['Đường phố', '© OpenStreetMap'],
+        street: ['Đường phố', 'CARTO Voyager → Esri Street → OpenStreetMap (tự chuyển khi lỗi)'],
         satellite: ['Vệ tinh', 'Esri World Imagery'],
-        terrain: ['Địa hình', 'OpenTopoMap']
+        terrain: ['Địa hình', 'OpenTopoMap → Esri World Topographic'],
+        light: ['Nền xám', 'CARTO Positron → Esri Light Gray']
     };
     Object.entries(mapLayers).forEach(([key, layer]) => {
         const [name, source] = basemapSources[key];
@@ -6100,7 +6145,9 @@ window.updateMapStatus = function() {
     if (!centerNode || !basemapNode || !zoomNode || !layerNode || !periodNode || !datumNode) return;
 
     centerNode.textContent = `${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}`;
-    basemapNode.textContent = { street: 'Đường phố', satellite: 'Vệ tinh', terrain: 'Địa hình' }[currentLayer] || currentLayer;
+    const basemapName = { street: 'Đường phố', satellite: 'Vệ tinh', terrain: 'Địa hình', light: 'Nền xám' }[currentLayer] || currentLayer;
+    const provider = mapLayers[currentLayer]?.providerLabel?.();
+    basemapNode.textContent = provider ? `${basemapName} · ${provider}` : basemapName;
     zoomNode.textContent = map.getZoom().toFixed(1);
     const dataLayers = environmentalOverlays.filter(config => config.role !== 'basemap');
     layerNode.textContent = `${dataLayers.filter(config => config.visible).length} / ${dataLayers.length}`;
@@ -8069,7 +8116,7 @@ const GIBS_COLORMAP_RAW = {
  */
 
 /* ---------- 1. Map tool state & notices ---------- */
-const mapToolState = { profile: false, coordPick: false };
+const mapToolState = { profile: false, coordPick: false, climatePick: false };
 
 function isMapToolBusy() {
     return Boolean(isMeasuring || currentDrawMode || isAddingMode ||
@@ -9424,6 +9471,7 @@ function renderProfileChart(valid, total) {
 /* ---------- 4d. Map click dispatcher for v3 tools ---------- */
 function handleV3MapClick(event) {
     if (mapToolState.profile) { addProfilePoint(event.latlng); return; }
+    if (mapToolState.climatePick) { window.climatePickAt(event.latlng); return; }
     if (mapToolState.coordPick) {
         mapToolState.coordPick = false;
         document.getElementById('map')?.classList.remove('is-picking');
@@ -10266,7 +10314,7 @@ function handleMeasureDblClick(event) {
 function isMapToolBusy() {
     return Boolean(isMeasuring || currentDrawMode || isAddingMode || measureState.active ||
         (typeof pointAnalysisArmed !== 'undefined' && pointAnalysisArmed) ||
-        mapToolState.profile || mapToolState.coordPick);
+        mapToolState.profile || mapToolState.coordPick || mapToolState.climatePick);
 }
 
 /* ---------- 10. Profile tool window + highest / lowest / steepest marks ---------- */
@@ -11078,4 +11126,893 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!storageGet('webgis-guide-seen', false)) document.getElementById('guide-hint')?.removeAttribute('hidden');
     window.switchMainTab('location');
     updateBasemapSelection(currentLayer);
+});
+
+/* =====================================================================
+   WEBGIS v5 · reference overlay above data layers, basemap failover notices,
+   tile loading bar, share / print, climate-change monitor (ERA5 annual
+   series, OLS with lag-1 autocorrelation correction, Mann–Kendall, Sen's
+   slope, two-period comparison with Welch's t-test).
+   ===================================================================== */
+
+/* ---------- v5-1. Roads & place names drawn ABOVE the data layers ----------
+   Basemaps live in basemapPane (z 200); every data layer gets its own pane at
+   410 + index, so an opaque raster (NDVI, IGBP…) hid the street map completely.
+   The reference overlay sits in referencePane (z 470): above data, below
+   vectors' popups and markers (600+). */
+const referenceOverlay = {
+    mode: storageGet('webgis-ref-mode', 'auto'),
+    roads: storageGet('webgis-ref-roads', true),
+    labels: storageGet('webgis-ref-labels', true),
+    opacity: storageGet('webgis-ref-opacity', 90),
+    layers: null,
+    shown: false,
+    noticed: false,
+    syncTimer: null
+};
+
+function buildReferenceLayers() {
+    const pane = map.getPane('referencePane') || map.createPane('referencePane');
+    pane.style.zIndex = '470';
+    pane.style.pointerEvents = 'none';
+    const roads = new FailoverTileLayer([
+        { label: 'Esri World Transportation', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', options: { maxNativeZoom: 19, attribution: 'Esri, HERE, Garmin' } }
+    ], { pane: 'referencePane', maxZoom: 20 });
+    const labels = new FailoverTileLayer([
+        { label: 'CARTO Voyager labels', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', options: { subdomains: 'abcd', maxNativeZoom: 20, attribution: `${OSM_ATTR} © CARTO` } },
+        { label: 'Esri Boundaries & Places', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', options: { maxNativeZoom: 19, attribution: 'Esri' } }
+    ], { pane: 'referencePane', maxZoom: 20 });
+    referenceOverlay.layers = { roads, labels };
+}
+
+/* Hoàng Sa / Trường Sa labels: tile providers label them inconsistently, a
+   Vietnamese map product should always show them. */
+function addSovereigntyLabels() {
+    const group = L.layerGroup();
+    [
+        ['Quần đảo Hoàng Sa', 16.45, 111.85],
+        ['Quần đảo Trường Sa', 9.95, 114.35]
+    ].forEach(([name, lat, lng]) => {
+        L.marker([lat, lng], {
+            pane: 'referencePane',
+            interactive: false,
+            keyboard: false,
+            icon: L.divIcon({ className: 'sovereignty-label', html: `<span>${name}</span><small>(Việt Nam)</small>`, iconSize: null })
+        }).addTo(group);
+    });
+    const sync = () => {
+        if (map.getZoom() <= 9) group.addTo(map);
+        else group.remove();
+    };
+    map.on('zoomend', sync);
+    sync();
+}
+
+function referenceWanted() {
+    if (referenceOverlay.mode === 'on') return true;
+    if (referenceOverlay.mode === 'off') return false;
+    const thematicRaster = environmentalOverlays.some(config => config.visible && config.role !== 'basemap' &&
+        (config.type === 'wms' || config.type === 'xyz'));
+    return thematicRaster || currentLayer === 'satellite';
+}
+
+function syncReferenceOverlay() {
+    if (!map || !referenceOverlay.layers) return;
+    const want = referenceWanted();
+    const { roads, labels } = referenceOverlay.layers;
+    [[roads, referenceOverlay.roads], [labels, referenceOverlay.labels]].forEach(([layer, enabled]) => {
+        layer.setOpacity(referenceOverlay.opacity / 100);
+        if (want && enabled) { if (!map.hasLayer(layer)) layer.addTo(map); }
+        else if (map.hasLayer(layer)) map.removeLayer(layer);
+    });
+    const shown = want && (referenceOverlay.roads || referenceOverlay.labels);
+    if (shown && !referenceOverlay.shown && referenceOverlay.mode === 'auto' && !referenceOverlay.noticed) {
+        referenceOverlay.noticed = true;
+        showToast('Đã phủ đường giao thông & địa danh lên trên lớp dữ liệu. Chỉnh ở nút “Nền” góc dưới phải.');
+    }
+    referenceOverlay.shown = shown;
+    document.querySelectorAll('[data-ref-toggle]').forEach(button => {
+        button.classList.toggle('is-on', shown);
+        button.setAttribute('aria-pressed', String(shown));
+    });
+    document.querySelectorAll('#ref-mode button').forEach(button => {
+        const on = button.dataset.mode === referenceOverlay.mode;
+        button.classList.toggle('is-on', on);
+        button.setAttribute('aria-checked', String(on));
+    });
+    const status = document.getElementById('ref-status');
+    if (status) {
+        status.textContent = referenceOverlay.mode === 'auto'
+            ? `Tự động · ${shown ? 'đang hiện vì có lớp ảnh màu hoặc nền vệ tinh' : 'ẩn vì nền đã có đường phố'}.`
+            : referenceOverlay.mode === 'on' ? 'Luôn hiện trên mọi lớp dữ liệu.' : 'Đã tắt.';
+    }
+    const badge = document.getElementById('bm-ref-badge');
+    if (badge) badge.hidden = !shown;
+}
+function scheduleReferenceSync() {
+    clearTimeout(referenceOverlay.syncTimer);
+    referenceOverlay.syncTimer = setTimeout(syncReferenceOverlay, 30);
+}
+window.setReferenceMode = function(mode) {
+    if (!['auto', 'on', 'off'].includes(mode)) return;
+    referenceOverlay.mode = mode;
+    referenceOverlay.noticed = true;
+    storageSet('webgis-ref-mode', mode);
+    syncReferenceOverlay();
+};
+/* Toolbar button: flip what the user currently sees */
+window.toggleReferenceOverlay = function() {
+    window.setReferenceMode(referenceOverlay.shown ? 'off' : 'on');
+    showToast(referenceOverlay.shown ? 'Đường & địa danh: luôn hiện trên lớp dữ liệu.' : 'Đường & địa danh nổi: đã tắt.');
+};
+
+const _renderOverlaysV4 = renderEnvironmentalOverlays;
+renderEnvironmentalOverlays = function() {
+    _renderOverlaysV4();
+    scheduleReferenceSync();
+};
+
+/* ---------- v5-2. Basemap provider failover notices + loading bar ---------- */
+function watchBasemapProviders() {
+    Object.entries(mapLayers).forEach(([key, layer]) => {
+        layer.on('providerchange', event => {
+            if (key === currentLayer) showToast(`Máy chủ ${event.from} không trả ảnh nền, đã chuyển sang ${event.to}.`, 'warn');
+            updateMapStatus();
+        });
+    });
+}
+
+const tileLoadState = { pending: new Set(), timer: null };
+function renderLoadBar() {
+    const bar = document.getElementById('map-loadbar');
+    if (!bar) return;
+    clearTimeout(tileLoadState.timer);
+    if (tileLoadState.pending.size) {
+        // Short delay so cached tiles do not flash the bar
+        tileLoadState.timer = setTimeout(() => { bar.hidden = false; }, 180);
+    } else {
+        bar.hidden = true;
+    }
+}
+function hookLoadBar(layer) {
+    if (!(layer instanceof L.GridLayer) || layer._loadBarHooked) return;
+    layer._loadBarHooked = true;
+    const id = L.stamp(layer);
+    layer.on('loading', () => { tileLoadState.pending.add(id); renderLoadBar(); });
+    layer.on('load remove', () => { tileLoadState.pending.delete(id); renderLoadBar(); });
+}
+
+/* ---------- v5-3. Share & print ---------- */
+window.shareMapView = async function() {
+    const url = window.location.href;
+    if (window.location.protocol === 'file:') {
+        showToast('Trang đang mở từ tệp trên máy; liên kết chỉ dùng được trên máy này. Đưa WebGIS lên máy chủ web để chia sẻ.', 'warn');
+    }
+    try {
+        await navigator.clipboard.writeText(url);
+        showToast('Đã sao chép liên kết khung nhìn (vị trí + mức zoom).');
+    } catch (error) {
+        window.prompt('Sao chép liên kết khung nhìn:', url);
+    }
+};
+window.printMap = function() {
+    const header = document.getElementById('print-header');
+    if (header) {
+        const center = map.getCenter();
+        const visible = environmentalOverlays.filter(config => config.visible && config.role !== 'basemap').map(config => config.name);
+        header.replaceChildren(
+            el('strong', '', 'WebGIS Môi trường · Nam Trung Bộ'),
+            el('span', '', `In lúc ${new Date().toLocaleString('vi-VN')} · tâm ${center.lat.toFixed(5)}, ${center.lng.toFixed(5)} (WGS 84) · zoom ${map.getZoom()}`),
+            el('span', '', `Lớp: ${visible.length ? visible.join(' · ') : 'chỉ bản đồ nền'} · Năm đồng bộ: ${document.getElementById('workspace-time-slider')?.value || '—'}`)
+        );
+    }
+    document.body.classList.add('is-printing');
+    setTimeout(() => { map.invalidateSize(); setTimeout(() => window.print(), 400); }, 50);
+};
+window.addEventListener('afterprint', () => {
+    document.body.classList.remove('is-printing');
+    setTimeout(() => map.invalidateSize(), 50);
+});
+
+/* ---------- v5-4. Statistics (no library: kept small and testable) ---------- */
+const climStats = {
+    mean: values => values.reduce((sum, value) => sum + value, 0) / values.length,
+    variance(values) {
+        const m = climStats.mean(values);
+        return values.reduce((sum, value) => sum + (value - m) ** 2, 0) / (values.length - 1);
+    },
+    logGamma(x) {
+        // Lanczos approximation (g = 7, n = 9)
+        const c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059,
+            12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7];
+        if (x < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * x)) - climStats.logGamma(1 - x);
+        x -= 1;
+        let a = c[0];
+        const t = x + 7.5;
+        for (let i = 1; i < 9; i += 1) a += c[i] / (x + i);
+        return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
+    },
+    betacf(a, b, x) {
+        // Continued fraction for the incomplete beta function (Numerical Recipes 6.4)
+        const tiny = 1e-30;
+        let c = 1;
+        let d = 1 - (a + b) * x / (a + 1);
+        if (Math.abs(d) < tiny) d = tiny;
+        d = 1 / d;
+        let h = d;
+        for (let m = 1; m <= 200; m += 1) {
+            const m2 = 2 * m;
+            let aa = m * (b - m) * x / ((a + m2 - 1) * (a + m2));
+            d = 1 + aa * d; if (Math.abs(d) < tiny) d = tiny;
+            c = 1 + aa / c; if (Math.abs(c) < tiny) c = tiny;
+            d = 1 / d; h *= d * c;
+            aa = -(a + m) * (a + b + m) * x / ((a + m2) * (a + m2 + 1));
+            d = 1 + aa * d; if (Math.abs(d) < tiny) d = tiny;
+            c = 1 + aa / c; if (Math.abs(c) < tiny) c = tiny;
+            d = 1 / d;
+            const delta = d * c;
+            h *= delta;
+            if (Math.abs(delta - 1) < 3e-12) break;
+        }
+        return h;
+    },
+    betaInc(a, b, x) {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        const front = Math.exp(climStats.logGamma(a + b) - climStats.logGamma(a) - climStats.logGamma(b) + a * Math.log(x) + b * Math.log(1 - x));
+        return x < (a + 1) / (a + b + 2) ? front * climStats.betacf(a, b, x) / a : 1 - front * climStats.betacf(b, a, 1 - x) / b;
+    },
+    /* Two-sided p-value of Student's t with df degrees of freedom */
+    tPValue(t, df) {
+        if (!Number.isFinite(t) || df <= 0) return NaN;
+        return climStats.betaInc(df / 2, 0.5, df / (df + t * t));
+    },
+    /* t such that P(|T| > t) = alpha */
+    tCritical(alpha, df) {
+        let lo = 0;
+        let hi = 200;
+        for (let i = 0; i < 80; i += 1) {
+            const mid = (lo + hi) / 2;
+            if (climStats.tPValue(mid, df) > alpha) lo = mid; else hi = mid;
+        }
+        return (lo + hi) / 2;
+    },
+    normalP(z) {
+        // Two-sided p from the standard normal, erf by Abramowitz & Stegun 7.1.26 (|error| < 1.5e-7)
+        const x = Math.abs(z) / Math.SQRT2;
+        const t = 1 / (1 + 0.3275911 * x);
+        const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+        return 1 - erf;
+    },
+    /* OLS trend with the effective-sample-size correction for lag-1 autocorrelated residuals (Santer et al. 2000) */
+    ols(xs, ys) {
+        const n = xs.length;
+        const mx = climStats.mean(xs);
+        const my = climStats.mean(ys);
+        let sxx = 0;
+        let sxy = 0;
+        xs.forEach((x, i) => { sxx += (x - mx) ** 2; sxy += (x - mx) * (ys[i] - my); });
+        const slope = sxy / sxx;
+        const intercept = my - slope * mx;
+        const residuals = ys.map((y, i) => y - (intercept + slope * xs[i]));
+        const ssr = residuals.reduce((sum, r) => sum + r * r, 0);
+        const sst = ys.reduce((sum, y) => sum + (y - my) ** 2, 0);
+        let num = 0;
+        let den = 0;
+        residuals.forEach((r, i) => { den += r * r; if (i > 0) num += r * residuals[i - 1]; });
+        const r1 = den > 0 ? num / den : 0;
+        const nEff = r1 > 0 ? n * (1 - r1) / (1 + r1) : n;
+        const se = Math.sqrt(ssr / (n - 2) / sxx);
+        const dfEff = Math.max(nEff - 2, 1);
+        const seAdj = nEff > 2 ? se * Math.sqrt((n - 2) / dfEff) : se;
+        const tc = climStats.tCritical(0.05, dfEff);
+        return {
+            slope, intercept, se, seAdj, r1, nEff, df: dfEff,
+            r2: sst > 0 ? 1 - ssr / sst : 0,
+            ciLow: slope - tc * seAdj,
+            ciHigh: slope + tc * seAdj,
+            p: seAdj > 0 ? climStats.tPValue(slope / seAdj, dfEff) : NaN
+        };
+    },
+    /* Mann–Kendall test with tie correction; Sen's slope = median of pairwise slopes */
+    mannKendall(xs, ys) {
+        const n = ys.length;
+        let s = 0;
+        const slopes = [];
+        for (let i = 0; i < n - 1; i += 1) {
+            for (let j = i + 1; j < n; j += 1) {
+                s += Math.sign(ys[j] - ys[i]);
+                slopes.push((ys[j] - ys[i]) / (xs[j] - xs[i]));
+            }
+        }
+        const ties = new Map();
+        ys.forEach(value => ties.set(value, (ties.get(value) || 0) + 1));
+        let tieTerm = 0;
+        ties.forEach(t => { if (t > 1) tieTerm += t * (t - 1) * (2 * t + 5); });
+        const varS = (n * (n - 1) * (2 * n + 5) - tieTerm) / 18;
+        const z = varS > 0 ? (s > 0 ? (s - 1) / Math.sqrt(varS) : s < 0 ? (s + 1) / Math.sqrt(varS) : 0) : 0;
+        slopes.sort((a, b) => a - b);
+        const mid = Math.floor(slopes.length / 2);
+        const sen = slopes.length % 2 ? slopes[mid] : (slopes[mid - 1] + slopes[mid]) / 2;
+        return { s, z, p: varS > 0 ? climStats.normalP(z) : NaN, sen, tau: s / (n * (n - 1) / 2) };
+    },
+    /* Welch's two-sample t-test (unequal variances) */
+    welch(a, b) {
+        const ma = climStats.mean(a);
+        const mb = climStats.mean(b);
+        const va = climStats.variance(a) / a.length;
+        const vb = climStats.variance(b) / b.length;
+        const se = Math.sqrt(va + vb);
+        const df = (va + vb) ** 2 / (va ** 2 / (a.length - 1) + vb ** 2 / (b.length - 1));
+        const t = se > 0 ? (mb - ma) / se : 0;
+        return { ma, mb, diff: mb - ma, t, df, p: se > 0 ? climStats.tPValue(t, df) : NaN };
+    }
+};
+window.climStats = climStats;
+
+/* ---------- v5-5. Climate monitor: data ---------- */
+const CLIMATE_VARS = {
+    tmean: { label: 'Nhiệt độ trung bình năm', short: 'Nhiệt độ TB', unit: '°C', kind: 'temp', digits: 2, agg: 'mean', field: 'temperature_2m_mean' },
+    tmax: { label: 'Nhiệt độ tối cao trung bình năm', short: 'Tmax TB', unit: '°C', kind: 'temp', digits: 2, agg: 'mean', field: 'temperature_2m_max' },
+    tmin: { label: 'Nhiệt độ tối thấp trung bình năm', short: 'Tmin TB', unit: '°C', kind: 'temp', digits: 2, agg: 'mean', field: 'temperature_2m_min' },
+    hot35: { label: 'Số ngày nắng nóng (Tmax ≥ 35 °C)', short: 'Ngày nắng nóng', unit: 'ngày', kind: 'temp', digits: 1, agg: 'count', field: 'temperature_2m_max', test: value => value >= 35 },
+    prcp: { label: 'Tổng lượng mưa năm', short: 'Lượng mưa năm', unit: 'mm', kind: 'wet', digits: 0, agg: 'sum', field: 'precipitation_sum', relative: true },
+    rx1day: { label: 'Lượng mưa ngày lớn nhất năm (Rx1day)', short: 'Rx1day', unit: 'mm', kind: 'wet', digits: 1, agg: 'max', field: 'precipitation_sum', relative: true },
+    rain50: { label: 'Số ngày mưa to trở lên (> 50 mm/ngày)', short: 'Ngày mưa to', unit: 'ngày', kind: 'wet', digits: 1, agg: 'count', field: 'precipitation_sum', test: value => value > 50 }
+};
+const CLIMATE_MODELS = {
+    era5: { label: 'ERA5', cellDeg: 0.25, note: 'tái phân tích ECMWF, lưới 0,25°, nhất quán từ 1940' },
+    era5_land: { label: 'ERA5-Land', cellDeg: 0.1, note: 'tái phân tích bề mặt đất ECMWF, lưới 0,1°, chỉ có giá trị trên đất liền, từ 1950' }
+};
+const CLIMATE_PLACES = [
+    ['Quảng Ngãi', 15.1205, 108.7923],
+    ['Quy Nhơn', 13.7765, 109.2237],
+    ['Tuy Hòa', 13.0955, 109.3209],
+    ['Nha Trang', 12.2388, 109.1967],
+    ['Phan Rang', 11.5643, 108.9886],
+    ['Phan Thiết', 10.9289, 108.1021],
+    ['Buôn Ma Thuột', 12.6667, 108.0500],
+    ['Đà Lạt', 11.9404, 108.4583]
+];
+const CLIMATE_NOW = new Date();
+const CLIMATE_LAST_FULL_YEAR = CLIMATE_NOW.getFullYear() - 1;
+const climateState = { location: null, data: null, annual: null, cache: new Map(), layer: null, running: false };
+
+function isoDate(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+function daysInYear(year) {
+    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 366 : 365;
+}
+
+async function fetchClimateDaily(lat, lng, fromYear, toYear, model) {
+    // ERA5 reaches the archive about 5 days late; ask only for days that exist
+    const latest = new Date(CLIMATE_NOW.getTime() - 6 * 86400000);
+    const end = new Date(Math.min(new Date(toYear, 11, 31).getTime(), latest.getTime()));
+    const key = `${model}|${lat.toFixed(3)}|${lng.toFixed(3)}|${fromYear}|${isoDate(end)}`;
+    if (climateState.cache.has(key)) return climateState.cache.get(key);
+    const params = new URLSearchParams({
+        latitude: lat.toFixed(4),
+        longitude: lng.toFixed(4),
+        start_date: `${fromYear}-01-01`,
+        end_date: isoDate(end),
+        daily: 'temperature_2m_mean,temperature_2m_max,temperature_2m_min,precipitation_sum',
+        models: model,
+        timezone: 'Asia/Bangkok'
+    });
+    const json = await fetchJsonWithTimeout(`https://archive-api.open-meteo.com/v1/archive?${params}`, 60000);
+    if (!json?.daily?.time?.length) throw new Error(json?.reason || 'máy chủ không trả chuỗi ngày');
+    climateState.cache.set(key, json);
+    return json;
+}
+
+/* Daily → annual. A year enters the statistics only when ≥ 95 % of its days exist;
+   sums and counts of such years are scaled by days/valid days. */
+function aggregateClimate(json) {
+    const daily = json.daily;
+    const byYear = new Map();
+    daily.time.forEach((time, index) => {
+        const year = Number(time.slice(0, 4));
+        if (!byYear.has(year)) byYear.set(year, []);
+        byYear.get(year).push(index);
+    });
+    const rows = [];
+    byYear.forEach((indices, year) => {
+        const row = { year, values: {}, valid: {}, complete: {} };
+        Object.entries(CLIMATE_VARS).forEach(([key, spec]) => {
+            const series = daily[spec.field] || [];
+            const values = indices.map(i => series[i]).filter(value => Number.isFinite(value));
+            const total = daysInYear(year);
+            const complete = values.length >= 0.95 * total;
+            let value = null;
+            if (values.length) {
+                if (spec.agg === 'mean') value = climStats.mean(values);
+                else if (spec.agg === 'max') value = Math.max(...values);
+                else if (spec.agg === 'sum') value = values.reduce((sum, v) => sum + v, 0) * total / values.length;
+                else if (spec.agg === 'count') value = values.filter(spec.test).length * total / values.length;
+            }
+            row.values[key] = value;
+            row.valid[key] = values.length;
+            row.complete[key] = complete;
+        });
+        rows.push(row);
+    });
+    return rows.sort((a, b) => a.year - b.year);
+}
+
+/* ---------- v5-6. Climate monitor: analysis ---------- */
+function readClimatePeriods() {
+    const read = id => Number(document.getElementById(id)?.value);
+    return {
+        a: [read('climate-a-from'), read('climate-a-to')],
+        b: [read('climate-b-from'), read('climate-b-to')]
+    };
+}
+
+function analyseClimate(rows, varKey, periods) {
+    const spec = CLIMATE_VARS[varKey];
+    const usable = rows.filter(row => row.complete[varKey] && Number.isFinite(row.values[varKey]));
+    const years = usable.map(row => row.year);
+    const values = usable.map(row => row.values[varKey]);
+    if (usable.length < 10) return { error: `Chỉ có ${usable.length} năm đủ số liệu; cần ít nhất 10 năm để tính xu thế.` };
+    const baseRows = usable.filter(row => row.year >= 1991 && row.year <= 2020);
+    const baseline = baseRows.length >= 25
+        ? { label: 'chuẩn khí hậu 1991–2020 (WMO)', mean: climStats.mean(baseRows.map(row => row.values[varKey])) }
+        : { label: `trung bình ${years[0]}–${years[years.length - 1]} (chuỗi không phủ đủ 1991–2020)`, mean: climStats.mean(values) };
+    const constant = values.every(value => value === values[0]);
+    const ols = constant ? null : climStats.ols(years, values);
+    const mk = constant ? null : climStats.mannKendall(years, values);
+    const inPeriod = ([from, to]) => usable.filter(row => row.year >= from && row.year <= to).map(row => row.values[varKey]);
+    const pa = inPeriod(periods.a);
+    const pb = inPeriod(periods.b);
+    const compare = pa.length >= 5 && pb.length >= 5 ? climStats.welch(pa, pb) : null;
+    const sd = Math.sqrt(climStats.variance(values));
+    return {
+        spec, varKey, usable, years, values, baseline, ols, mk, constant, sd,
+        periods, pa, pb, compare,
+        excluded: rows.filter(row => !row.complete[varKey]).map(row => row.year)
+    };
+}
+
+/* ---------- v5-7. Climate monitor: rendering ---------- */
+function fmtNum(value, digits) {
+    if (!Number.isFinite(value)) return '—';
+    return value.toLocaleString('vi-VN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+function fmtSigned(value, digits) {
+    if (!Number.isFinite(value)) return '—';
+    return `${value > 0 ? '+' : value < 0 ? '−' : '±'}${fmtNum(Math.abs(value), digits)}`;
+}
+/* "p = 0,033" or "p < 0,001", ready to drop into a sentence */
+function fmtP(p) {
+    if (!Number.isFinite(p)) return 'p = —';
+    return p < 0.001 ? 'p < 0,001' : `p = ${fmtNum(p, 3)}`;
+}
+function svgNode(tag, attrs = {}, text) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(attrs).forEach(([key, value]) => node.setAttribute(key, String(value)));
+    if (text !== undefined) node.textContent = text;
+    return node;
+}
+
+/* Diverging ramp: blue → white → red for heat, brown → white → teal for wetness */
+function climateColor(anomaly, limit, kind) {
+    const stops = kind === 'wet'
+        ? [[140, 81, 10], [247, 247, 247], [1, 102, 94]]
+        : [[33, 102, 172], [247, 247, 247], [178, 24, 43]];
+    const t = Math.max(-1, Math.min(1, limit > 0 ? anomaly / limit : 0));
+    const [from, to] = t < 0 ? [stops[1], stops[0]] : [stops[1], stops[2]];
+    const k = Math.abs(t);
+    return `rgb(${from.map((c, i) => Math.round(c + (to[i] - c) * k)).join(',')})`;
+}
+
+function renderClimateStripes(result) {
+    const { usable, baseline, spec, sd } = result;
+    const width = 360;
+    const height = 46;
+    const first = usable[0].year;
+    const last = usable[usable.length - 1].year;
+    const step = width / (last - first + 1);
+    const svg = svgNode('svg', { viewBox: `0 0 ${width} ${height}`, class: 'climate-stripes', role: 'img', 'aria-label': `Dải màu dị thường ${spec.short} ${first}–${last}` });
+    const limit = 2.5 * sd;
+    usable.forEach(row => {
+        const anomaly = row.values[result.varKey] - baseline.mean;
+        const rect = svgNode('rect', { x: ((row.year - first) * step).toFixed(2), y: 0, width: (step + 0.4).toFixed(2), height, fill: climateColor(anomaly, limit, spec.kind) });
+        rect.appendChild(svgNode('title', {}, `${row.year}: ${fmtNum(row.values[result.varKey], spec.digits)} ${spec.unit} (${fmtSigned(anomaly, spec.digits)})`));
+        svg.appendChild(rect);
+    });
+    return svg;
+}
+
+function renderClimateChart(result) {
+    const { usable, baseline, spec, ols, periods, varKey } = result;
+    const W = 360, H = 210, L = 38, R = 8, T = 18, B = 26;
+    const first = usable[0].year;
+    const last = Math.max(usable[usable.length - 1].year, ...result.excluded);
+    const anomalies = usable.map(row => row.values[varKey] - baseline.mean);
+    const partial = climateState.annual.filter(row => !row.complete[varKey] && Number.isFinite(row.values[varKey]) && row.year >= first);
+    const all = [...anomalies, ...partial.map(row => row.values[varKey] - baseline.mean), 0];
+    let lo = Math.min(...all);
+    let hi = Math.max(...all);
+    const pad = (hi - lo) * 0.12 || 1;
+    lo -= pad; hi += pad;
+    const span = last - first + 1;
+    const x = year => L + (year - first) / span * (W - L - R);
+    const bw = (W - L - R) / span;
+    const y = value => T + (hi - value) / (hi - lo) * (H - T - B);
+    const svg = svgNode('svg', { viewBox: `0 0 ${W} ${H}`, class: 'climate-chart', role: 'img', 'aria-label': `Biểu đồ dị thường ${spec.short} theo năm` });
+
+    // Phase bands shared with the map timeline
+    [[2000, 2009, 'p1'], [2010, 2019, 'p2'], [2020, last, 'p3']].forEach(([from, to, cls]) => {
+        const a = Math.max(from, first);
+        const b = Math.min(to, last);
+        if (a > b) return;
+        svg.appendChild(svgNode('rect', { x: x(a), y: T, width: x(b + 1) - x(a), height: H - T - B, class: `clim-band ${cls}` }));
+    });
+    // Comparison periods as brackets above the plot
+    [['A', periods.a], ['B', periods.b]].forEach(([label, [from, to]]) => {
+        const a = Math.max(from, first);
+        const b = Math.min(to, last);
+        if (a > b) return;
+        svg.appendChild(svgNode('path', { d: `M${x(a) + 1} ${T - 3}V${T - 8}H${x(b + 1) - 1}V${T - 3}`, class: `clim-bracket is-${label.toLowerCase()}` }));
+        svg.appendChild(svgNode('text', { x: (x(a) + x(b + 1)) / 2, y: T - 10, class: `clim-bracket-label is-${label.toLowerCase()}`, 'text-anchor': 'middle' }, `${label} ${from}–${to}`));
+    });
+    // Y grid
+    const tickStep = (() => {
+        const raw = (hi - lo) / 4;
+        const mag = 10 ** Math.floor(Math.log10(raw));
+        return [1, 2, 2.5, 5, 10].map(m => m * mag).find(m => m >= raw) || raw;
+    })();
+    const tickDigits = tickStep >= 1 ? 0 : Number.isInteger(Math.round(tickStep * 1e6) / 1e5) ? 1 : 2;
+    for (let v = Math.ceil(lo / tickStep) * tickStep; v <= hi; v += tickStep) {
+        svg.appendChild(svgNode('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: Math.abs(v) < tickStep / 1000 ? 'clim-zero' : 'clim-grid' }));
+        svg.appendChild(svgNode('text', { x: L - 4, y: y(v) + 3, class: 'clim-axis', 'text-anchor': 'end' }, fmtSigned(Math.abs(v) < tickStep / 1000 ? 0 : v, tickDigits).replace('±', '')));
+    }
+    // X labels each decade
+    for (let year = Math.ceil(first / 10) * 10; year <= last; year += 10) {
+        svg.appendChild(svgNode('text', { x: x(year) + bw / 2, y: H - 9, class: 'clim-axis', 'text-anchor': 'middle' }, String(year)));
+    }
+    // Bars (complete years) and hatched bars (incomplete years)
+    const bars = svgNode('g', { class: 'clim-bars' });
+    const drawBar = (row, isPartial) => {
+        const anomaly = row.values[varKey] - baseline.mean;
+        const rect = svgNode('rect', {
+            x: (x(row.year) + bw * 0.12).toFixed(2), width: Math.max(bw * 0.76, 1).toFixed(2),
+            y: Math.min(y(anomaly), y(0)).toFixed(2), height: Math.max(Math.abs(y(anomaly) - y(0)), 0.8).toFixed(2),
+            class: `clim-bar ${anomaly >= 0 ? 'is-pos' : 'is-neg'} is-${spec.kind}${isPartial ? ' is-partial' : ''}`,
+            tabindex: 0, 'data-year': row.year
+        });
+        rect.appendChild(svgNode('title', {}, `${row.year}: ${fmtNum(row.values[varKey], spec.digits)} ${spec.unit} · dị thường ${fmtSigned(anomaly, spec.digits)} ${spec.unit}${isPartial ? ` · chưa đủ năm (${row.valid[varKey]} ngày), không đưa vào thống kê` : ''} · bấm để đưa bản đồ về năm này`));
+        bars.appendChild(rect);
+    };
+    usable.forEach(row => drawBar(row, false));
+    partial.forEach(row => drawBar(row, true));
+    svg.appendChild(bars);
+    // 11-year centred moving average
+    const ma = usable.map((row, i) => {
+        const window11 = usable.filter(other => Math.abs(other.year - row.year) <= 5);
+        return window11.length >= 9 ? [row.year, climStats.mean(window11.map(other => other.values[varKey])) - baseline.mean] : null;
+    }).filter(Boolean);
+    if (ma.length > 1) svg.appendChild(svgNode('path', { d: ma.map(([year, v], i) => `${i ? 'L' : 'M'}${(x(year) + bw / 2).toFixed(1)} ${y(v).toFixed(1)}`).join(''), class: 'clim-ma' }));
+    // OLS trend
+    if (ols) {
+        const y0 = ols.intercept + ols.slope * first - baseline.mean;
+        const lastFull = usable[usable.length - 1].year;
+        const y1 = ols.intercept + ols.slope * lastFull - baseline.mean;
+        svg.appendChild(svgNode('line', { x1: x(first) + bw / 2, y1: y(y0), x2: x(lastFull) + bw / 2, y2: y(y1), class: 'clim-trend' }));
+    }
+    svg.appendChild(svgNode('text', { x: L, y: 10, class: 'clim-axis clim-unit' }, `Dị thường (${spec.unit}) so với ${baseline.label.startsWith('chuẩn') ? '1991–2020' : 'TB chuỗi'}`));
+    svg.addEventListener('click', event => {
+        const year = Number(event.target.closest('[data-year]')?.dataset.year);
+        if (year) climateSyncMapYear(year);
+    });
+    svg.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        const year = Number(event.target.closest('[data-year]')?.dataset.year);
+        if (year) { event.preventDefault(); climateSyncMapYear(year); }
+    });
+    return svg;
+}
+
+function climateSyncMapYear(year) {
+    const slider = document.getElementById('workspace-time-slider');
+    if (!slider) return;
+    const clamped = Math.max(Number(slider.min), Math.min(Number(slider.max), year));
+    slider.value = String(clamped);
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    slider.dispatchEvent(new Event('change', { bubbles: true }));
+    showToast(clamped === year
+        ? `Thanh thời gian bản đồ đã chuyển về năm ${year}. Bật lớp NDVI/nhiệt bề mặt để xem cùng năm.`
+        : `Năm ${year} nằm ngoài thanh thời gian (${slider.min}–${slider.max}); đã đặt ${clamped}.`);
+}
+
+function kpi(label, value, sub, tone = '') {
+    const box = el('div', `climate-kpi${tone ? ` is-${tone}` : ''}`);
+    box.append(el('span', 'climate-kpi-label', label), el('strong', 'climate-kpi-value', value));
+    if (sub) box.appendChild(el('small', 'climate-kpi-sub', sub));
+    return box;
+}
+
+function renderClimateResult() {
+    const box = document.getElementById('climate-result');
+    if (!box || !climateState.annual) return;
+    const varKey = document.getElementById('climate-var').value;
+    const periods = readClimatePeriods();
+    const result = analyseClimate(climateState.annual, varKey, periods);
+    box.replaceChildren();
+    if (result.error) { box.appendChild(el('p', 'ui-empty', result.error)); return; }
+    const { spec, ols, mk, baseline, compare, usable, constant } = result;
+    const d = spec.digits;
+    const unit = spec.unit;
+    const first = usable[0].year;
+    const last = usable[usable.length - 1].year;
+    const loc = climateState.location;
+    const json = climateState.data;
+    const model = CLIMATE_MODELS[climateState.model];
+    const cellKmNS = model.cellDeg * 111.32;
+    const cellKmEW = model.cellDeg * 111.32 * Math.cos(json.latitude * Math.PI / 180);
+
+    const head = el('div', 'climate-head');
+    head.append(el('strong', '', `${spec.label} · ${loc.name}`), el('span', '', `${first}–${last} · ${usable.length} năm đủ số liệu · ${model.label}`));
+    box.appendChild(head);
+    box.appendChild(renderClimateStripes(result));
+    box.appendChild(el('p', 'climate-stripes-caption', `Mỗi vạch là một năm; màu theo dị thường so với ${baseline.label} (thang ±2,5 độ lệch chuẩn).`));
+
+    const kpis = el('div', 'climate-kpis');
+    if (constant) {
+        kpis.appendChild(kpi('Giá trị', `${fmtNum(result.values[0], d)} ${unit}`, 'không đổi qua các năm'));
+    } else {
+        const per10 = ols.slope * 10;
+        const sig = ols.p < 0.05 && mk.p < 0.05;
+        const rel = spec.relative && baseline.mean ? ` (${fmtSigned(per10 / baseline.mean * 100, 1)} %)` : '';
+        kpis.append(
+            kpi('Xu thế OLS', `${fmtSigned(per10, d)} ${unit}/10 năm`, `KTC 95 %: ${fmtSigned(ols.ciLow * 10, d)} … ${fmtSigned(ols.ciHigh * 10, d)}${rel}`, sig ? (per10 > 0 ? 'up' : 'down') : ''),
+            kpi('Độ dốc Sen', `${fmtSigned(mk.sen * 10, d)} ${unit}/10 năm`, `Mann–Kendall Z = ${fmtNum(mk.z, 2)}, ${fmtP(mk.p)}`),
+            kpi('Thay đổi theo xu thế', `${fmtSigned(ols.slope * (last - first), d)} ${unit}`, `${first} → ${last} (${last - first} năm)`),
+            kpi('Chuẩn so sánh', `${fmtNum(baseline.mean, d)} ${unit}`, baseline.label)
+        );
+    }
+    box.appendChild(kpis);
+    box.appendChild(renderClimateChart(result));
+    const legend = el('div', 'climate-chart-legend');
+    legend.innerHTML = '<span><i class="lg-bar"></i>Dị thường năm</span><span><i class="lg-ma"></i>TB trượt 11 năm</span><span><i class="lg-trend"></i>Xu thế OLS</span><span><i class="lg-partial"></i>Năm chưa đủ số liệu</span>';
+    box.appendChild(legend);
+
+    // Period comparison table
+    const table = el('table', 'climate-compare');
+    const thead = el('thead');
+    const hr = el('tr');
+    ['Giai đoạn', 'Số năm', `Trung bình (${unit})`].forEach(text => hr.appendChild(el('th', '', text)));
+    thead.appendChild(hr);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    [['A', periods.a, result.pa], ['B', periods.b, result.pb]].forEach(([label, [from, to], values]) => {
+        const tr = el('tr');
+        const name = el('td');
+        name.append(el('span', `period-tag is-${label.toLowerCase()}`, label), document.createTextNode(` ${from}–${to}`));
+        tr.append(name, el('td', '', String(values.length)), el('td', '', values.length ? fmtNum(climStats.mean(values), d) : '—'));
+        tbody.appendChild(tr);
+    });
+    const diffRow = el('tr', 'is-diff');
+    const diffText = compare ? `${fmtSigned(compare.diff, d)}${spec.relative && compare.ma ? ` (${fmtSigned(compare.diff / compare.ma * 100, 1)} %)` : ''}` : '—';
+    diffRow.append(el('td', '', 'Δ = B − A'), el('td', '', compare ? `${fmtP(compare.p)}` : '—'), el('td', '', diffText));
+    tbody.appendChild(diffRow);
+    table.appendChild(tbody);
+    box.appendChild(table);
+
+    // Conclusions: numbers only / rule-based screening / checks (design system §3)
+    const computed = [];
+    const screening = [];
+    if (!constant) {
+        computed.push(`${spec.label} thay đổi ${fmtSigned(ols.slope * 10, d)} ${unit} mỗi 10 năm theo hồi quy tuyến tính ${first}–${last} (KTC 95 % ${fmtSigned(ols.ciLow * 10, d)} đến ${fmtSigned(ols.ciHigh * 10, d)}; ${fmtP(ols.p)} sau hiệu chỉnh tự tương quan, r₁ = ${fmtNum(ols.r1, 2)}, n hiệu dụng = ${fmtNum(ols.nEff, 1)}/${usable.length}).`);
+        computed.push(`Độ dốc Sen ${fmtSigned(mk.sen * 10, d)} ${unit}/10 năm; Mann–Kendall τ = ${fmtNum(mk.tau, 2)}, ${fmtP(mk.p)}.`);
+        const olsSig = ols.p < 0.05;
+        const mkSig = mk.p < 0.05;
+        const dir = ols.slope > 0 ? 'tăng' : 'giảm';
+        if (olsSig && mkSig) screening.push(`Xu thế ${dir} có ý nghĩa thống kê ở mức 5 % theo cả hai phép kiểm định.`);
+        else if (olsSig || mkSig) screening.push(`Hai phép kiểm định cho kết luận khác nhau (OLS ${fmtP(ols.p)}, Mann–Kendall ${fmtP(mk.p)}): bằng chứng xu thế ${dir} chưa vững, nên xét thêm chuỗi dài hơn hoặc số liệu trạm.`);
+        else screening.push(`Chưa phát hiện xu thế có ý nghĩa thống kê: dao động giữa các năm (độ lệch chuẩn ${fmtNum(result.sd, d)} ${unit}) lớn hơn tín hiệu xu thế trong ${usable.length} năm.`);
+        if (ols.r1 > 0.3) screening.push(`Tự tương quan bậc 1 của phần dư khá cao (r₁ = ${fmtNum(ols.r1, 2)}), các năm liên tiếp không độc lập; p của Mann–Kendall (không hiệu chỉnh) có thể lạc quan hơn thực tế.`);
+    }
+    if (compare) {
+        computed.push(`Trung bình giai đoạn B (${periods.b[0]}–${periods.b[1]}) ${compare.diff >= 0 ? 'cao' : 'thấp'} hơn giai đoạn A (${periods.a[0]}–${periods.a[1]}) ${fmtNum(Math.abs(compare.diff), d)} ${unit}; kiểm định Welch t = ${fmtNum(compare.t, 2)}, bậc tự do ${fmtNum(compare.df, 1)}, ${fmtP(compare.p)}.`);
+        screening.push(compare.p < 0.05
+            ? `Khác biệt giữa hai giai đoạn có ý nghĩa thống kê ở mức 5 %.`
+            : `Khác biệt giữa hai giai đoạn chưa có ý nghĩa thống kê ở mức 5 %; chênh lệch nằm trong biên dao động tự nhiên.`);
+    } else {
+        screening.push('Mỗi giai đoạn so sánh cần ít nhất 5 năm đủ số liệu nằm trong khoảng năm đã tải.');
+    }
+    if (spec.agg === 'count' && result.values.every(value => value === 0)) {
+        screening.push(`Ô lưới không có ngày nào đạt ngưỡng trong cả chuỗi. Giá trị ô lưới là trung bình không gian nên cực trị thấp hơn số đo tại trạm; dùng chỉ tiêu này để xem chiều hướng, không đếm tuyệt đối.`);
+    }
+    const checks = [
+        `Số liệu là tái phân tích ${model.label} (${model.note}), đại diện cho ô lưới khoảng ${fmtNum(cellKmNS, 0)} × ${fmtNum(cellKmEW, 0)} km có tâm ${fmtNum(json.latitude, 3)}°N, ${fmtNum(json.longitude, 3)}°E, cao độ ô lưới ${fmtNum(json.elevation, 0)} m, không phải số đo tại trạm.`,
+        spec.kind === 'wet'
+            ? 'Mưa tái phân tích có sai số lớn với mưa đối lưu và mưa cực trị; không dùng làm số liệu thiết kế (lũ thiết kế, mưa tần suất P %). Đối chiếu với trạm KTTV trước khi kết luận.'
+            : 'Ô lưới ven biển có một phần mặt biển nên Tmax và biên độ nhiệt thường bị làm dịu so với trạm trong đất liền.',
+        result.excluded.length ? `Không đưa vào thống kê ${result.excluded.length} năm thiếu hơn 5 % số ngày: ${result.excluded.join(', ')}.` : 'Mọi năm trong chuỗi đều đủ ≥ 95 % số ngày.',
+        'Xu thế tuyến tính mô tả thay đổi trung bình trong khoảng đã chọn, không dùng để ngoại suy cho tương lai; đổi năm bắt đầu có thể đổi kết quả.'
+    ];
+    box.append(
+        conclusionBlock('Kết luận có số liệu', computed, 'is-computed'),
+        conclusionBlock('Nhận định sàng lọc', screening, 'is-screening'),
+        conclusionBlock('Cần kiểm tra', checks, 'is-checks')
+    );
+    const method = el('p', 'monitor-method');
+    method.textContent = `Cách tính: chuỗi ngày ${model.label} từ Open-Meteo Historical API → giá trị năm (TB, tổng, lớn nhất hoặc số ngày vượt ngưỡng; năm cần ≥ 95 % số ngày, tổng/số ngày được quy đổi theo tỷ lệ ngày có số liệu). Dị thường = giá trị năm − ${baseline.label}. OLS: sai số chuẩn hiệu chỉnh theo n_eff = n(1 − r₁)/(1 + r₁) (Santer và cs., 2000). Mann–Kendall có hiệu chỉnh giá trị trùng; độ dốc Sen = trung vị độ dốc từng cặp năm. Hai giai đoạn: kiểm định Welch hai phía. Ngưỡng nắng nóng 35 °C và mưa to > 50 mm/24 h theo cách phân cấp của ngành KTTV Việt Nam.`;
+    box.appendChild(method);
+    bumpKeywords(spec.kind === 'wet' ? ['climate', 'rain'] : ['climate', 'heatwave'], 'tab Khí hậu', 3);
+}
+
+/* ---------- v5-8. Climate monitor: controls ---------- */
+function setClimateLocation(lat, lng, name) {
+    climateState.location = { lat, lng, name };
+    const label = document.getElementById('climate-loc-label');
+    if (label) label.textContent = `${name} · ${lat.toFixed(4)}°N, ${lng.toFixed(4)}°E`;
+    document.querySelectorAll('#climate-presets button').forEach(button => button.classList.toggle('is-on', button.dataset.name === name));
+}
+window.climatePickAt = function(latlng) {
+    mapToolState.climatePick = false;
+    document.getElementById('map')?.classList.remove('is-picking');
+    document.getElementById('climate-pick')?.classList.remove('is-on');
+    setClimateLocation(latlng.lat, latlng.lng, 'Điểm chọn trên bản đồ');
+    window.switchMainTab('climate');
+    window.runClimateAnalysis();
+};
+window.startClimatePick = function() {
+    if (mapToolState.climatePick) {
+        mapToolState.climatePick = false;
+        document.getElementById('map')?.classList.remove('is-picking');
+        document.getElementById('climate-pick')?.classList.remove('is-on');
+        return;
+    }
+    mapToolState.climatePick = true;
+    document.getElementById('map')?.classList.add('is-picking');
+    document.getElementById('climate-pick')?.classList.add('is-on');
+    showToast('Bấm một điểm trên bản đồ để phân tích chuỗi khí hậu. Esc để hủy.');
+};
+window.climateUseMapCenter = function() {
+    const center = map.getCenter();
+    setClimateLocation(center.lat, center.lng, 'Tâm bản đồ');
+};
+
+function drawClimateCell(json) {
+    if (climateState.layer) climateState.layer.remove();
+    const half = CLIMATE_MODELS[climateState.model].cellDeg / 2;
+    const loc = climateState.location;
+    climateState.layer = L.layerGroup([
+        L.rectangle([[json.latitude - half, json.longitude - half], [json.latitude + half, json.longitude + half]], { className: 'climate-cell', weight: 2, dashArray: '6 4', fillOpacity: 0.08, interactive: false }),
+        L.circleMarker([loc.lat, loc.lng], { radius: 6, weight: 2, className: 'climate-point', fillOpacity: 1 })
+            .bindTooltip(`${loc.name}<br>Ô lưới ${CLIMATE_MODELS[climateState.model].label} dùng để tính`, { direction: 'top' })
+    ]).addTo(map);
+    const bounds = L.latLngBounds([[json.latitude - half, json.longitude - half], [json.latitude + half, json.longitude + half]]);
+    if (!map.getBounds().contains(bounds)) map.fitBounds(bounds.pad(3), { maxZoom: 10 });
+}
+
+window.runClimateAnalysis = async function() {
+    const status = document.getElementById('climate-status');
+    const button = document.getElementById('climate-run');
+    const say = (text, kind = '') => { if (status) { status.textContent = text; status.dataset.kind = kind; } };
+    if (!climateState.location) { say('Chọn một thành phố, tâm bản đồ hoặc bấm chọn trên bản đồ trước.', 'warn'); return; }
+    const from = Number(document.getElementById('climate-from').value);
+    const to = Number(document.getElementById('climate-to').value);
+    const model = document.getElementById('climate-model').value;
+    const minYear = model === 'era5_land' ? 1950 : 1940;
+    if (!Number.isInteger(from) || !Number.isInteger(to) || from < minYear || to > CLIMATE_NOW.getFullYear() || to - from < 9) {
+        say(`Khoảng năm không hợp lệ: cần ${minYear} ≤ từ năm, đến năm ≤ ${CLIMATE_NOW.getFullYear()}, dài ít nhất 10 năm.`, 'warn');
+        return;
+    }
+    if (climateState.running) return;
+    climateState.running = true;
+    if (button) button.disabled = true;
+    say(`Đang tải chuỗi ngày ${CLIMATE_MODELS[model].label} ${from}–${to} (≈ ${((to - from + 1) * 365).toLocaleString('vi-VN')} ngày × 4 biến)…`, 'busy');
+    try {
+        const json = await fetchClimateDaily(climateState.location.lat, climateState.location.lng, from, to, model);
+        climateState.data = json;
+        climateState.model = model;
+        climateState.annual = aggregateClimate(json);
+        const valid = json.daily.temperature_2m_mean.filter(value => Number.isFinite(value)).length;
+        if (!valid) throw new Error(model === 'era5_land' ? 'ô lưới ERA5-Land không có số liệu (điểm nằm trên biển); chọn ERA5' : 'ô lưới không có số liệu');
+        drawClimateCell(json);
+        renderClimateResult();
+        document.getElementById('climate-export').disabled = false;
+        say(`Đã tải ${json.daily.time.length.toLocaleString('vi-VN')} ngày. Đổi chỉ tiêu hoặc giai đoạn: kết quả tính lại ngay, không tải lại.`, 'ok');
+    } catch (error) {
+        say(`Không tải được số liệu khí hậu: ${error.message}. Kiểm tra mạng rồi bấm lại.`, 'error');
+    } finally {
+        climateState.running = false;
+        if (button) button.disabled = false;
+    }
+};
+
+window.exportClimateCsv = function() {
+    if (!climateState.annual) return;
+    const keys = Object.keys(CLIMATE_VARS);
+    const header = ['year', ...keys.map(key => `${key}_${CLIMATE_VARS[key].unit === '°C' ? 'degC' : CLIMATE_VARS[key].unit === 'mm' ? 'mm' : 'days'}`), 'valid_days', 'complete'];
+    const lines = [
+        `# WebGIS Môi trường · ${CLIMATE_MODELS[climateState.model].label} qua Open-Meteo · ô lưới ${climateState.data.latitude}N ${climateState.data.longitude}E · cao độ ô ${climateState.data.elevation} m`,
+        header.join(',')
+    ];
+    climateState.annual.forEach(row => {
+        lines.push([row.year, ...keys.map(key => Number.isFinite(row.values[key]) ? row.values[key].toFixed(CLIMATE_VARS[key].digits + 1) : ''), row.valid.tmean, row.complete.tmean ? 1 : 0].join(','));
+    });
+    const name = climateState.location.name.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/\W+/g, '-').toLowerCase();
+    downloadText(`khi-hau-${name}-${climateState.annual[0].year}-${climateState.annual[climateState.annual.length - 1].year}.csv`, lines.join('\n'), 'text/csv');
+};
+
+function applyClimatePreset(preset) {
+    const last = CLIMATE_LAST_FULL_YEAR;
+    const map5 = {
+        p12: [[2000, 2009], [2010, 2019]],
+        p23: [[2010, 2019], [2020, last]],
+        p13: [[2000, 2009], [2020, last]],
+        long: [[1981, 2000], [last - 19, last]]
+    }[preset];
+    if (!map5) return;
+    [['climate-a-from', map5[0][0]], ['climate-a-to', map5[0][1]], ['climate-b-from', map5[1][0]], ['climate-b-to', map5[1][1]]]
+        .forEach(([id, value]) => { const input = document.getElementById(id); if (input) input.value = value; });
+    const fromInput = document.getElementById('climate-from');
+    if (fromInput && Number(fromInput.value) > map5[0][0]) fromInput.value = map5[0][0];
+    if (climateState.annual) renderClimateResult();
+}
+
+function initClimatePanel() {
+    const presets = document.getElementById('climate-presets');
+    if (presets) {
+        CLIMATE_PLACES.forEach(([name, lat, lng]) => {
+            const button = el('button', 'climate-chip', name);
+            button.type = 'button';
+            button.dataset.name = name;
+            button.addEventListener('click', () => { setClimateLocation(lat, lng, name); window.runClimateAnalysis(); });
+            presets.appendChild(button);
+        });
+    }
+    const toInput = document.getElementById('climate-to');
+    if (toInput) { toInput.max = String(CLIMATE_NOW.getFullYear()); toInput.value = String(CLIMATE_LAST_FULL_YEAR); }
+    const p23 = document.querySelector('#climate-period-preset button[data-preset="p23"]');
+    if (p23) p23.textContent = `2010–19 ↔ 2020–${String(CLIMATE_LAST_FULL_YEAR).slice(2)}`;
+    const p13 = document.querySelector('#climate-period-preset button[data-preset="p13"]');
+    if (p13) p13.textContent = `2000–09 ↔ 2020–${String(CLIMATE_LAST_FULL_YEAR).slice(2)}`;
+    bindSegmented(document.getElementById('climate-period-preset'), button => applyClimatePreset(button.dataset.preset));
+    applyClimatePreset('p13');
+    document.getElementById('climate-var')?.addEventListener('change', renderClimateResult);
+    ['climate-a-from', 'climate-a-to', 'climate-b-from', 'climate-b-to'].forEach(id => {
+        document.getElementById(id)?.addEventListener('change', () => {
+            document.querySelectorAll('#climate-period-preset button').forEach(button => { button.classList.remove('is-on'); button.setAttribute('aria-checked', 'false'); });
+            if (climateState.annual) renderClimateResult();
+        });
+    });
+}
+
+/* ---------- v5-9. Wiring ---------- */
+Object.assign(KW_LIB, {
+    climate: ['Biến đổi khí hậu', 'climate change trend analysis'],
+    heatwave: ['Nắng nóng cực đoan', 'extreme heat days trend']
+});
+if (!KW_LIB.rain) KW_LIB.rain = ['Lượng mưa', 'rainfall trend'];
+TAB_META.climate = ['Biến đổi khí hậu', 'Chuỗi năm ERA5 · xu thế · so sánh hai giai đoạn'];
+API_SOURCES.push(['ERA5 / ERA5-Land', 'ECMWF Copernicus C3S, qua Open-Meteo Historical API', 'Nhiệt độ, lượng mưa ngày 1940–nay cho tab Khí hậu', 'Trực tiếp, trễ ~5 ngày', 'https://open-meteo.com/en/docs/historical-weather-api']);
+
+document.addEventListener('DOMContentLoaded', () => {
+    buildReferenceLayers();
+    addSovereigntyLabels();
+    watchBasemapProviders();
+    map.on('layeradd', event => hookLoadBar(event.layer));
+    map.eachLayer(hookLoadBar);
+    const roads = document.getElementById('ref-roads');
+    const labels = document.getElementById('ref-labels');
+    const opacity = document.getElementById('ref-opacity');
+    if (roads) { roads.checked = referenceOverlay.roads; roads.addEventListener('change', () => { referenceOverlay.roads = roads.checked; storageSet('webgis-ref-roads', roads.checked); syncReferenceOverlay(); }); }
+    if (labels) { labels.checked = referenceOverlay.labels; labels.addEventListener('change', () => { referenceOverlay.labels = labels.checked; storageSet('webgis-ref-labels', labels.checked); syncReferenceOverlay(); }); }
+    if (opacity) { opacity.value = referenceOverlay.opacity; opacity.addEventListener('input', () => { referenceOverlay.opacity = Number(opacity.value); storageSet('webgis-ref-opacity', referenceOverlay.opacity); syncReferenceOverlay(); }); }
+    document.getElementById('ref-mode')?.addEventListener('click', event => {
+        const button = event.target.closest('button[data-mode]');
+        if (button) window.setReferenceMode(button.dataset.mode);
+    });
+    initClimatePanel();
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && mapToolState.climatePick) window.startClimatePick();
+    });
+    syncReferenceOverlay();
+    updateMapStatus();
 });

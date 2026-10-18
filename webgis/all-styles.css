@@ -4831,3 +4831,161 @@ a.lit-title:hover { text-decoration: underline; }
     .tl-phases, .map-timeline .phase-chip { display: none; }
     .map-dock-top-right .map-toolbar-group:nth-child(2) { display: none; }
 }
+
+/* =====================================================================
+   v5 · reference overlay control, basemap panel, load bar, climate tab,
+   print layout. Tokens only (the climate ramps are data colours, defined
+   once below as --clim-*).
+   ===================================================================== */
+:root {
+    /* Diverging ramps for climate anomalies (ColorBrewer RdBu / BrBG ends) */
+    --clim-warm: #b2182b;
+    --clim-cool: #2166ac;
+    --clim-wet: #01665e;
+    --clim-dry: #8c510a;
+}
+
+/* Basemap panel: 2×2 thumbnails + reference overlay settings */
+.bm-options { width: 264px; padding: 10px; gap: 8px; }
+.bm-section-title { color: var(--c-ink-500); font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: 0.06em; text-transform: uppercase; }
+.bm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.bm-grid .bm-option { grid-template-columns: 1fr; justify-items: center; gap: 4px; padding: 6px 4px; text-align: center; }
+.bm-grid .bm-option .bm-thumb { width: 100%; height: 38px; }
+.light-preview { background: linear-gradient(135deg, #f4f5f6 0%, #e6e8ea 100%); background-image: linear-gradient(90deg, transparent 47%, #d3d7db 47%, #d3d7db 53%, transparent 53%), linear-gradient(0deg, transparent 47%, #dde0e3 47%, #dde0e3 53%, transparent 53%); background-color: #eef0f2; }
+.bm-check { display: flex; align-items: center; gap: 8px; color: var(--c-ink-700); font-size: var(--fs-xs); font-weight: var(--fw-medium); cursor: pointer; }
+.bm-check input { width: 15px; height: 15px; accent-color: var(--c-ocean-600); }
+.bm-range { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px; color: var(--c-ink-700); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.bm-range input { width: 100%; accent-color: var(--c-ocean-600); }
+.bm-note { margin: 0; color: var(--c-ink-500); font-size: var(--fs-2xs); line-height: var(--lh-body); }
+.bm-current { position: relative; }
+.bm-ref-badge { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); padding: 1px 6px; border-radius: var(--radius-pill); background: var(--c-sand-500); color: var(--c-ink-900); font-size: 9px; font-weight: var(--fw-bold); white-space: nowrap; box-shadow: var(--shadow-1); }
+.bm-ref-badge[hidden] { display: none; }
+.mt-btn[data-ref-toggle].is-on { background: var(--c-ocean-50); color: var(--c-ocean-700); box-shadow: inset 3px 0 0 var(--c-ocean-600); }
+
+/* Sovereignty labels (Hoàng Sa, Trường Sa) */
+.sovereignty-label { display: grid; justify-items: center; width: max-content !important; height: auto !important; margin: 0 !important; transform: translate(-50%, -50%); color: var(--c-ocean-800); font-family: var(--font-sans); text-align: center; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff; pointer-events: none; }
+.sovereignty-label span { font-size: 12px; font-style: italic; font-weight: var(--fw-bold); }
+.sovereignty-label small { font-size: 10px; font-weight: var(--fw-semibold); }
+
+/* Tile loading bar along the top edge of the map */
+.map-loadbar { position: fixed; z-index: 950; top: var(--topbar-height); left: var(--map-left); right: 0; height: 3px; overflow: hidden; background: rgba(26, 135, 156, 0.18); pointer-events: none; transition: left var(--dur-base) var(--ease-standard); }
+.map-loadbar[hidden] { display: none; }
+.map-loadbar i { position: absolute; top: 0; bottom: 0; width: 35%; background: var(--c-ocean-500); animation: loadbar 1.1s var(--ease-standard) infinite; }
+@keyframes loadbar { from { left: -35%; } to { left: 100%; } }
+@media (max-width: 768px) { .map-loadbar { left: 0; } }
+
+/* Start tab: featured tile spans both columns */
+.start-tile.is-featured { grid-column: 1 / -1; border-color: var(--c-ocean-500); background: linear-gradient(135deg, var(--c-ocean-50) 0%, var(--c-surface-0) 70%); }
+.start-tile.is-featured .start-tile-icon { background: var(--c-ocean-700); color: #fff; }
+
+/* Climate tab */
+.climate-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.climate-chip { min-height: 28px; padding: 0 10px; border: 1px solid var(--c-line-300); border-radius: var(--radius-pill); background: var(--c-surface-0); color: var(--c-ink-700); font: inherit; font-size: var(--fs-xs); font-weight: var(--fw-semibold); cursor: pointer; transition: background var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard); }
+.climate-chip:hover { border-color: var(--c-ocean-500); color: var(--c-ocean-700); }
+.climate-chip.is-on { border-color: var(--c-ocean-700); background: var(--c-ocean-700); color: #fff; }
+.environment-small-btn.is-on { border-color: var(--c-sand-500); background: var(--c-sand-100); color: var(--c-ink-900); }
+.seg.seg-wrap { flex-wrap: wrap; gap: 2px; }
+.seg.seg-wrap button { flex: 1 1 calc(50% - 2px); min-height: 30px; padding: 4px 6px; line-height: 1.25; }
+.climate-periods { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.climate-periods .input-field { margin: 0; padding: 7px 8px; text-align: center; }
+.period-tag { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; color: #fff; font-size: var(--fs-2xs); font-weight: var(--fw-bold); }
+.period-tag.is-a { background: var(--c-ink-500); }
+.period-tag.is-b { background: var(--c-sand-500); color: var(--c-ink-900); }
+.climate-status[data-kind="busy"]::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 2px solid var(--c-ocean-100); border-top-color: var(--c-ocean-600); border-radius: 50%; vertical-align: -1px; animation: spin 0.9s linear infinite; }
+.climate-status[data-kind="error"] { color: var(--c-danger); }
+.climate-status[data-kind="warn"] { color: var(--c-warning); }
+.climate-status[data-kind="ok"] { color: var(--c-success); }
+
+.climate-result { display: flex; flex-direction: column; gap: var(--space-3); }
+.climate-head { display: flex; flex-direction: column; gap: 2px; }
+.climate-head strong { color: var(--c-ink-900); font-size: var(--fs-md); }
+.climate-head span { color: var(--c-ink-500); font-size: var(--fs-xs); }
+.climate-stripes { display: block; width: 100%; height: 46px; border-radius: var(--radius-sm); box-shadow: var(--shadow-1); }
+.climate-stripes-caption { margin: -6px 0 0; color: var(--c-ink-500); font-size: var(--fs-2xs); }
+.climate-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.climate-kpi { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px; border: 1px solid var(--c-line-200); border-radius: var(--radius-sm); background: var(--c-surface-0); }
+.climate-kpi-label { color: var(--c-ink-500); font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: 0.04em; text-transform: uppercase; }
+.climate-kpi-value { color: var(--c-ink-900); font-size: var(--fs-lg); font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.climate-kpi-sub { color: var(--c-ink-500); font-size: var(--fs-2xs); line-height: 1.35; overflow-wrap: anywhere; }
+.climate-kpi.is-up { border-color: var(--clim-warm); box-shadow: inset 3px 0 0 var(--clim-warm); }
+.climate-kpi.is-down { border-color: var(--clim-cool); box-shadow: inset 3px 0 0 var(--clim-cool); }
+
+.climate-chart { display: block; width: 100%; height: auto; border: 1px solid var(--c-line-200); border-radius: var(--radius-sm); background: var(--c-surface-0); font-family: var(--font-sans); }
+.clim-band.p1 { fill: var(--phase-1-bg); }
+.clim-band.p2 { fill: var(--phase-2-bg); }
+.clim-band.p3 { fill: var(--phase-3-bg); }
+.clim-grid { stroke: var(--c-line-200); stroke-width: 0.6; }
+.clim-zero { stroke: var(--c-ink-400); stroke-width: 1; }
+.clim-axis { fill: var(--c-ink-500); font-size: 8.5px; }
+.clim-unit { font-weight: var(--fw-semibold); }
+.clim-bar { cursor: pointer; transition: opacity var(--dur-fast); }
+.clim-bar:hover, .clim-bar:focus { opacity: 0.7; outline: none; stroke: var(--c-ink-900); stroke-width: 0.8; }
+.clim-bar.is-temp.is-pos { fill: var(--clim-warm); }
+.clim-bar.is-temp.is-neg { fill: var(--clim-cool); }
+.clim-bar.is-wet.is-pos { fill: var(--clim-wet); }
+.clim-bar.is-wet.is-neg { fill: var(--clim-dry); }
+.clim-bar.is-partial { opacity: 0.35; stroke: var(--c-ink-500); stroke-dasharray: 2 1.5; stroke-width: 0.8; }
+.clim-ma { fill: none; stroke: var(--c-ink-900); stroke-width: 1.6; stroke-linejoin: round; }
+.clim-trend { stroke: var(--c-danger); stroke-width: 1.4; stroke-dasharray: 5 3; }
+.clim-bracket { fill: none; stroke-width: 1.4; }
+.clim-bracket.is-a { stroke: var(--c-ink-500); }
+.clim-bracket.is-b { stroke: var(--c-sand-500); }
+.clim-bracket-label { font-size: 8px; font-weight: var(--fw-bold); }
+.clim-bracket-label.is-a { fill: var(--c-ink-500); }
+.clim-bracket-label.is-b { fill: var(--c-warning); }
+.climate-chart-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: -6px; color: var(--c-ink-500); font-size: var(--fs-2xs); }
+.climate-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.climate-chart-legend i { display: inline-block; width: 14px; height: 8px; }
+.climate-chart-legend .lg-bar { background: linear-gradient(90deg, var(--clim-cool) 50%, var(--clim-warm) 50%); border-radius: 2px; }
+.climate-chart-legend .lg-ma { height: 0; border-top: 2px solid var(--c-ink-900); }
+.climate-chart-legend .lg-trend { height: 0; border-top: 2px dashed var(--c-danger); }
+.climate-chart-legend .lg-partial { border: 1px dashed var(--c-ink-500); background: var(--c-line-200); }
+
+.climate-compare { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.climate-compare th { padding: 6px 8px; border-bottom: 1px solid var(--c-line-300); color: var(--c-ink-500); font-size: var(--fs-2xs); font-weight: var(--fw-bold); text-align: left; text-transform: uppercase; letter-spacing: 0.04em; }
+.climate-compare td { padding: 6px 8px; border-bottom: 1px solid var(--c-line-200); color: var(--c-ink-900); }
+.climate-compare td:not(:first-child), .climate-compare th:not(:first-child) { text-align: right; }
+.climate-compare tr.is-diff td { border-bottom: none; background: var(--c-surface-50); font-weight: var(--fw-bold); }
+.climate-guide-list { margin: 0; padding-left: 18px; color: var(--c-ink-700); font-size: var(--fs-xs); line-height: var(--lh-body); }
+.climate-guide-list li + li { margin-top: 6px; }
+
+/* Grid cell drawn on the map for the analysed point */
+.climate-cell { stroke: var(--c-sand-500); fill: var(--c-sand-500); }
+.climate-point { stroke: #fff; fill: var(--c-ocean-700); }
+
+/* Print: map + header + legend on one landscape page.
+   printMap() sets body.is-printing first so Leaflet measures the print layout
+   before window.print(); @media print covers Ctrl+P as well. */
+.print-header { display: none; }
+body.is-printing .app-topbar, body.is-printing .app-rail, body.is-printing .sidebar, body.is-printing .map-toolbar, body.is-printing .map-dock-top-left, body.is-printing .dock-center, body.is-printing .dock-right, body.is-printing .identify-panel,
+body.is-printing .fab-btn, body.is-printing .fab-status, body.is-printing .toast-stack, body.is-printing #guide, body.is-printing .auth-modal, body.is-printing #auth-nav, body.is-printing .map-loadbar, body.is-printing .sb-more, body.is-printing .sb-details,
+body.is-printing .routing-legend, body.is-printing .routing-dashboard, body.is-printing .route-steps-panel, body.is-printing .map-legend-toggle { display: none !important; }
+body.is-printing .print-header { display: flex; position: fixed; z-index: 2000; top: 0; left: 0; right: 0; flex-direction: column; gap: 2px; padding: 0 0 4px; border-bottom: 2px solid var(--c-ocean-700); background: #fff; color: var(--c-ink-900); font-family: var(--font-sans); font-size: 10px; }
+body.is-printing .print-header strong { font-size: 14px; }
+body.is-printing .map-container { position: fixed !important; top: 15mm !important; left: 0 !important; right: 0 !important; bottom: 9mm !important; width: auto !important; height: auto !important; }
+body.is-printing .map-dock-bottom { position: fixed; left: 3mm !important; right: auto !important; bottom: 12mm !important; display: block !important; }
+body.is-printing .map-statusbar { position: fixed; left: 0 !important; right: 0 !important; bottom: 0 !important; }
+body.is-printing .map-statusbar [data-priority="3"] { display: none !important; }
+@media print {
+    @page { size: A4 landscape; margin: 8mm; }
+    html, body { overflow: visible !important; background: #fff !important; }
+    .app-topbar, .app-rail, .sidebar, .map-toolbar, .map-dock-top-left, .dock-center, .dock-right, .identify-panel,
+    .fab-btn, .fab-status, .toast-stack, #guide, .auth-modal, #auth-nav, .map-loadbar, .sb-more, .sb-details,
+    .routing-legend, .routing-dashboard, .route-steps-panel, .map-legend-toggle { display: none !important; }
+    .print-header { display: flex; position: fixed; z-index: 2000; top: 0; left: 0; right: 0; flex-direction: column; gap: 2px; padding: 0 0 4px; border-bottom: 2px solid var(--c-ocean-700); background: #fff; color: var(--c-ink-900); font-family: var(--font-sans); font-size: 10px; }
+    .print-header strong { font-size: 14px; }
+    .map-container { position: fixed !important; top: 15mm !important; left: 0 !important; right: 0 !important; bottom: 9mm !important; width: auto !important; height: auto !important; }
+    .map-dock-bottom { position: fixed; left: 3mm !important; right: auto !important; bottom: 12mm !important; display: block !important; }
+    .map-statusbar { position: fixed; left: 0 !important; right: 0 !important; bottom: 0 !important; }
+    .map-statusbar [data-priority="3"] { display: none !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+@media (max-width: 768px) {
+    .climate-kpis { grid-template-columns: 1fr 1fr; }
+    .climate-kpi-value { font-size: var(--fs-md); }
+    .bm-options { width: min(264px, calc(100vw - 24px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .map-loadbar i { animation-duration: 3s; }
+}

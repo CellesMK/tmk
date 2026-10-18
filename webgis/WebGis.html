@@ -152,6 +152,8 @@
     </div>
 
     <div id="map" class="map-container"></div>
+    <div id="map-loadbar" class="map-loadbar" hidden role="progressbar" aria-label="Đang tải ô bản đồ"><i></i></div>
+    <div id="print-header" class="print-header" aria-hidden="true"></div>
     
     <header class="app-topbar">
         <div class="topbar-brand">
@@ -164,6 +166,8 @@
         <div class="topbar-search" id="topbar-search-slot"></div>
         <nav class="topbar-tools" aria-label="Lối tắt">
             <button type="button" onclick="railSelect('research')" title="Tìm bài báo liên quan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/></svg><span>Tài liệu</span></button>
+            <button type="button" onclick="shareMapView()" title="Sao chép liên kết khung nhìn hiện tại"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span>Chia sẻ</span></button>
+            <button type="button" onclick="printMap()" title="In bản đồ khổ ngang"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3"/><path d="M7 14h10v7H7z"/></svg><span>In</span></button>
             <button type="button" class="is-accent" onclick="openGuide()" title="Hướng dẫn 4 bước"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7M12 17h.01"/></svg><span>Hướng dẫn</span></button>
         </nav>
         <div class="topbar-auth" id="topbar-auth-slot"></div>
@@ -174,6 +178,7 @@
         <button type="button" class="main-tab" data-tab="layers" onclick="railSelect('layers')" title="Lớp dữ liệu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg><span>Lớp dữ liệu</span></button>
         <button type="button" class="main-tab" data-tab="zoning" onclick="railSelect('zoning')" title="Phân vùng môi trường"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>Phân vùng</span></button>
         <button type="button" class="main-tab" data-tab="monitor" onclick="railSelect('monitor')" title="Giám sát theo mục đích"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-7 4 14 3-7h6"/></svg><span>Giám sát</span></button>
+        <button type="button" class="main-tab" data-tab="climate" onclick="railSelect('climate')" title="Theo dõi biến đổi khí hậu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0Z"/><path d="M12 9v7"/><path d="M18 4h3M18 8h2"/></svg><span>Khí hậu</span></button>
         <button type="button" class="main-tab" data-tab="research" onclick="railSelect('research')" title="Bài báo liên quan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10l4 4v12H5z"/><path d="M15 4v4h4M8 12h8M8 16h5"/></svg><span>Tài liệu</span></button>
         <button type="button" class="main-tab" data-tab="tools" onclick="railSelect('tools')" title="Công cụ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4 2.5-2.5Z"/></svg><span>Công cụ</span></button>
     </nav>
@@ -208,6 +213,7 @@
             <section class="ui-card">
                 <h3 class="ui-card-title">Bạn muốn làm gì?</h3>
                 <div class="start-tiles">
+                    <button type="button" class="start-tile is-featured" onclick="railSelect('climate')"><span class="start-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0Z"/><path d="M12 9v7"/></svg></span><strong>Theo dõi biến đổi khí hậu</strong><span>Nhiệt độ, lượng mưa, ngày nắng nóng 1980–nay; xu thế có kiểm định và so sánh hai giai đoạn</span></button>
                     <button type="button" class="start-tile" onclick="railSelect('layers')"><span class="start-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span><strong>Xem lớp dữ liệu</strong><span>Tích chọn ảnh vệ tinh, lớp phủ, mặt nước, biển, dân số</span></button>
                     <button type="button" class="start-tile" onclick="railSelect('zoning')"><span class="start-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg></span><strong>Phân vùng môi trường</strong><span>Máy chia khu vực thành 10 loại vùng theo giá trị pixel</span></button>
                     <button type="button" class="start-tile" onclick="railSelect('monitor')"><span class="start-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-7 4 14 3-7h6"/></svg></span><strong>Giám sát theo mục đích</strong><span>Rừng ngập mặn, ngập lụt, đô thị, biển, không khí</span></button>
@@ -779,6 +785,84 @@
 </details>
         </div>
 
+<!-- TAB: BIẾN ĐỔI KHÍ HẬU -->
+        <div class="tab-content climate-tab-content" id="tab-climate">
+            <p class="tab-intro"><strong>3 bước:</strong> chọn vị trí, chọn chỉ tiêu và hai giai đoạn, bấm Phân tích. Máy tải chuỗi ngày tái phân tích ERA5, gộp theo năm, tính xu thế có kiểm định thống kê và so sánh hai giai đoạn.</p>
+            <ol class="wizard">
+<li class="wizard-step"><span class="wizard-num" aria-hidden="true">1</span><div class="wizard-body"><h4 class="wizard-title">Vị trí</h4>
+<div id="climate-presets" class="climate-presets" aria-label="Thành phố có sẵn"></div>
+<div class="workspace-button-row">
+    <button id="climate-pick" class="environment-small-btn" type="button" onclick="startClimatePick()">Bấm chọn trên bản đồ</button>
+    <button class="environment-small-btn" type="button" onclick="climateUseMapCenter()">Dùng tâm bản đồ</button>
+</div>
+<p class="wizard-hint" id="climate-loc-label">Chưa chọn vị trí.</p>
+</div></li>
+<li class="wizard-step"><span class="wizard-num" aria-hidden="true">2</span><div class="wizard-body"><h4 class="wizard-title">Chỉ tiêu &amp; thời gian</h4>
+<label class="environment-label" for="climate-var">Chỉ tiêu khí hậu</label>
+<select id="climate-var" class="input-field">
+    <optgroup label="Nhiệt độ">
+        <option value="tmean" selected>Nhiệt độ trung bình năm (°C)</option>
+        <option value="tmax">Nhiệt độ tối cao trung bình (°C)</option>
+        <option value="tmin">Nhiệt độ tối thấp trung bình (°C)</option>
+        <option value="hot35">Số ngày nắng nóng, Tmax ≥ 35 °C</option>
+    </optgroup>
+    <optgroup label="Lượng mưa">
+        <option value="prcp">Tổng lượng mưa năm (mm)</option>
+        <option value="rx1day">Lượng mưa ngày lớn nhất, Rx1day (mm)</option>
+        <option value="rain50">Số ngày mưa to trở lên, &gt; 50 mm</option>
+    </optgroup>
+</select>
+<div class="zoning-grid-2">
+    <label class="environment-label">Từ năm<input id="climate-from" class="input-field" type="number" min="1940" value="1980"></label>
+    <label class="environment-label">Đến năm<input id="climate-to" class="input-field" type="number" min="1950" value="2025"></label>
+</div>
+<span class="environment-label">Hai giai đoạn so sánh (A → B)</span>
+<div class="seg seg-wrap" id="climate-period-preset" role="radiogroup" aria-label="Giai đoạn có sẵn">
+    <button type="button" role="radio" data-preset="p12" aria-checked="false">2000–09 ↔ 2010–19</button>
+    <button type="button" role="radio" data-preset="p23" aria-checked="false">2010–19 ↔ 2020–nay</button>
+    <button type="button" role="radio" data-preset="p13" aria-checked="true" class="is-on">2000–09 ↔ 2020–nay</button>
+    <button type="button" role="radio" data-preset="long" aria-checked="false">1981–2000 ↔ 20 năm gần nhất</button>
+</div>
+<div class="climate-periods">
+    <span class="period-tag is-a">A</span>
+    <input id="climate-a-from" class="input-field" type="number" min="1940" aria-label="Giai đoạn A từ năm">
+    <span aria-hidden="true">–</span>
+    <input id="climate-a-to" class="input-field" type="number" min="1940" aria-label="Giai đoạn A đến năm">
+    <span class="period-tag is-b">B</span>
+    <input id="climate-b-from" class="input-field" type="number" min="1940" aria-label="Giai đoạn B từ năm">
+    <span aria-hidden="true">–</span>
+    <input id="climate-b-to" class="input-field" type="number" min="1940" aria-label="Giai đoạn B đến năm">
+</div>
+<label class="environment-label" for="climate-model">Bộ số liệu</label>
+<select id="climate-model" class="input-field">
+    <option value="era5" selected>ERA5 · lưới 0,25° (≈ 28 km), nhất quán từ 1940</option>
+    <option value="era5_land">ERA5-Land · lưới 0,1° (≈ 11 km), chỉ trên đất liền</option>
+</select>
+</div></li>
+<li class="wizard-step"><span class="wizard-num" aria-hidden="true">3</span><div class="wizard-body"><h4 class="wizard-title">Phân tích</h4>
+<button id="climate-run" class="btn btn-primary" type="button" onclick="runClimateAnalysis()">Phân tích chuỗi khí hậu</button>
+<p id="climate-status" class="workspace-status climate-status" role="status" aria-live="polite">Chọn vị trí rồi bấm Phân tích. Lần tải đầu mất vài giây; đổi chỉ tiêu/giai đoạn sau đó tính lại ngay.</p>
+</div></li>
+            </ol>
+            <section class="ui-results" aria-labelledby="climate-result-title">
+                <div class="ui-results-head"><h3 id="climate-result-title" class="ui-section-title">Kết quả</h3><button id="climate-export" class="ui-btn-text" type="button" onclick="exportClimateCsv()" disabled>Xuất CSV</button></div>
+                <div id="climate-result" class="climate-result" aria-live="polite"><p class="ui-empty">Chưa có kết quả. Chọn một thành phố ở bước 1 để chạy nhanh.</p></div>
+            </section>
+<details class="ui-group" data-group="climate-guide">
+    <summary><span class="ui-group-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg></span><span class="ui-group-text"><span class="ui-group-title">Đọc kết quả thế nào?</span><span class="ui-group-hint">dải màu, xu thế, p-value, giới hạn</span></span><span class="ui-group-chevron" aria-hidden="true"></span></summary>
+    <div class="ui-group-body">
+        <ul class="climate-guide-list">
+            <li><strong>Dải màu</strong>: mỗi vạch một năm. Đỏ đậm = nóng hơn chuẩn 1991–2020, xanh = lạnh hơn. Với mưa: xanh lục = ẩm hơn, nâu = khô hơn.</li>
+            <li><strong>Xu thế /10 năm</strong>: độ dốc hồi quy tuyến tính nhân 10. Khoảng tin cậy 95 % đã nới rộng theo tự tương quan giữa các năm liên tiếp.</li>
+            <li><strong>p &lt; 0,05</strong> ở cả OLS và Mann–Kendall mới coi là xu thế rõ. Chỉ một phép đạt thì xem là “chưa vững”.</li>
+            <li><strong>Δ hai giai đoạn</strong>: hiệu trung bình B − A, kiểm định Welch. Nên chọn mỗi giai đoạn ≥ 10 năm.</li>
+            <li><strong>Bấm vào một cột năm</strong>: thanh thời gian bản đồ nhảy về năm đó, bật NDVI hoặc nhiệt bề mặt để xem cùng năm.</li>
+            <li>ERA5 là số liệu tái phân tích trên lưới, dùng để theo dõi chiều hướng. Hồ sơ thiết kế, đánh giá tác động cần số liệu trạm KTTV.</li>
+        </ul>
+    </div>
+</details>
+        </div>
+
 <!-- TAB: TÀI LIỆU -->
         <div class="tab-content research-tab-content" id="tab-research">
             <p class="tab-intro"><strong>Tra cứu bài báo</strong> theo đúng chủ đề bạn đang làm trên bản đồ. Máy tự nhận từ khóa từ lớp đã bật, kết quả phân vùng, mục đích giám sát và công cụ đã dùng.</p>
@@ -1032,6 +1116,7 @@
             <div class="map-toolbar-group">
                 <button type="button" class="mt-btn" data-tool="measure" onclick="openMeasureTool('line')" title="Đo đạc" aria-label="Đo đạc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 17 14-14 4 4L7 21H3v-4Z"/><path d="m8 12 2 2m1-5 2 2m1-5 2 2"/></svg></button>
                 <button type="button" class="mt-btn" data-tool="profile" onclick="openProfileTool()" title="Mặt cắt địa hình" aria-label="Mặt cắt địa hình"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 20 8 10l4 5 3-4 7 9H2Z"/></svg></button>
+                <button type="button" class="mt-btn" data-ref-toggle onclick="toggleReferenceOverlay()" title="Đường & địa danh nổi trên lớp dữ liệu" aria-label="Bật/tắt đường và địa danh nổi trên lớp dữ liệu" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3 4 21M16 3l4 18"/><path d="M12 4v3m0 4v3m0 4v3"/></svg></button>
                 <button type="button" class="mt-btn" onclick="toggleDrawing('polygon')" title="Vẽ polygon (AOI)" aria-label="Vẽ polygon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 6-3 11H7L4 9z"/></svg></button>
                 <span class="mt-fab-slot" id="mt-fab-slot"></span>
             </div>
@@ -1069,11 +1154,25 @@
         </div>
         <div class="dock-slot dock-right">
             <div class="basemap-switch" id="basemap-switch">
-                <button type="button" class="bm-current" id="bm-current" onclick="toggleBasemapSwitch()" aria-expanded="false" aria-controls="bm-options" title="Đổi bản đồ nền"><span class="bm-thumb street-preview" id="bm-current-thumb"></span><span class="bm-label">Nền</span></button>
+                <button type="button" class="bm-current" id="bm-current" onclick="toggleBasemapSwitch()" aria-expanded="false" aria-controls="bm-options" title="Đổi bản đồ nền, đường & địa danh nổi"><span class="bm-thumb street-preview" id="bm-current-thumb"></span><span class="bm-label">Nền</span><span class="bm-ref-badge" id="bm-ref-badge" hidden title="Đường & địa danh đang nổi trên lớp dữ liệu">+ Đường</span></button>
                 <div class="bm-options" id="bm-options" hidden>
-                    <button type="button" class="bm-option" data-layer="street" onclick="pickBasemap('street')"><span class="bm-thumb street-preview"></span>Đường phố</button>
-                    <button type="button" class="bm-option" data-layer="satellite" onclick="pickBasemap('satellite')"><span class="bm-thumb satellite-preview"></span>Vệ tinh</button>
-                    <button type="button" class="bm-option" data-layer="terrain" onclick="pickBasemap('terrain')"><span class="bm-thumb terrain-preview"></span>Địa hình</button>
+                    <div class="bm-section-title">Bản đồ nền</div>
+                    <div class="bm-grid">
+                        <button type="button" class="bm-option" data-layer="street" onclick="pickBasemap('street')"><span class="bm-thumb street-preview"></span>Đường phố</button>
+                        <button type="button" class="bm-option" data-layer="satellite" onclick="pickBasemap('satellite')"><span class="bm-thumb satellite-preview"></span>Vệ tinh</button>
+                        <button type="button" class="bm-option" data-layer="terrain" onclick="pickBasemap('terrain')"><span class="bm-thumb terrain-preview"></span>Địa hình</button>
+                        <button type="button" class="bm-option" data-layer="light" onclick="pickBasemap('light')"><span class="bm-thumb light-preview"></span>Nền xám</button>
+                    </div>
+                    <div class="bm-section-title">Đường &amp; địa danh nổi trên dữ liệu</div>
+                    <div class="seg seg-small" id="ref-mode" role="radiogroup" aria-label="Chế độ đường và địa danh nổi">
+                        <button type="button" role="radio" data-mode="auto" aria-checked="true" class="is-on">Tự động</button>
+                        <button type="button" role="radio" data-mode="on" aria-checked="false">Luôn hiện</button>
+                        <button type="button" role="radio" data-mode="off" aria-checked="false">Tắt</button>
+                    </div>
+                    <label class="bm-check"><input type="checkbox" id="ref-roads" checked> Đường giao thông</label>
+                    <label class="bm-check"><input type="checkbox" id="ref-labels" checked> Địa danh &amp; ranh giới</label>
+                    <label class="bm-range" for="ref-opacity">Độ đậm<input type="range" id="ref-opacity" min="30" max="100" value="90"></label>
+                    <p class="bm-note" id="ref-status" aria-live="polite">Tự động: hiện khi có lớp ảnh màu hoặc nền vệ tinh.</p>
                 </div>
             </div>
         </div>
@@ -1176,7 +1275,7 @@
                 <li><strong>Chọn lớp.</strong> Mở <em>Lớp dữ liệu</em> ở thanh bên trái, tích vào ô của lớp muốn xem (ví dụ “Lớp phủ đất IGBP”).</li>
                 <li><strong>Chọn năm.</strong> Kéo thanh thời gian ở cạnh dưới bản đồ. Màu thanh cho biết giai đoạn: vàng 2000–2009, xanh 2010–2019, chàm 2020–nay.</li>
                 <li><strong>Bấm vào bản đồ.</strong> Bảng “Thông tin chi tiết điểm” hiện tọa độ WGS 84 và VN-2000, cao độ và giá trị các lớp tại điểm đó.</li>
-                <li><strong>Phân tích.</strong> <em>Phân vùng</em> chia khu vực thành 10 loại vùng; <em>Giám sát</em> viết kết luận theo mục đích; <em>Tài liệu</em> tìm bài báo theo từ khóa máy nhận ra.</li>
+                <li><strong>Phân tích.</strong> <em>Phân vùng</em> chia khu vực thành 10 loại vùng; <em>Giám sát</em> viết kết luận theo mục đích; <em>Khí hậu</em> tính xu thế nhiệt độ, lượng mưa và so sánh hai giai đoạn; <em>Tài liệu</em> tìm bài báo theo từ khóa máy nhận ra.</li>
             </ol>
             <footer class="tool-window-foot"><button type="button" class="ui-btn ui-btn-primary" onclick="closeGuide(); railSelect('layers')">Bắt đầu với Lớp dữ liệu</button><button type="button" class="ui-btn" onclick="closeGuide()">Đóng</button></footer>
         </div>
@@ -1206,4 +1305,4 @@
         }
     </script>
 </body>
-</html>
+</html>

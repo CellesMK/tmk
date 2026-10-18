@@ -234,3 +234,55 @@ Dải dưới dùng lưới `auto 1fr auto` nên chú giải, thời gian và b�
 | Tóm tắt phân vùng | `.zoning-summary`, `.zone-bar`, `.zone-top-tile`, `.zoning-key-sentence` |
 | Thẻ bài báo | `.lit-card`, `.lit-badge.is-oa` |
 | Hướng dẫn | `#guide`, `.guide-hint` (chỉ ở tab Bắt đầu) |
+
+
+## 9. Bổ sung v5
+
+### Thứ tự lớp trên bản đồ (z-index của pane)
+| z-index | Pane | Nội dung |
+|---|---|---|
+| 200 | `basemapPane` | Bản đồ nền: Đường phố, Vệ tinh, Địa hình, Nền xám |
+| 410 + thứ tự | `environmental-pane-N` | Lớp dữ liệu (NDVI, IGBP, LST, GeoJSON…) |
+| 470 | `referencePane` | **Đường & địa danh nổi**, nhãn Hoàng Sa / Trường Sa |
+| 600+ | `markerPane`, `popupPane` | Điểm, popup (mặc định Leaflet) |
+
+Lỗi cũ: đường phố chỉ nằm ở pane 200 nên mọi raster đục (NDVI, lớp phủ) che kín. Lớp tham chiếu ở pane 470 khắc phục việc này.
+
+### Bản đồ nền tự chuyển nguồn (`FailoverTileLayer`)
+Một nền có danh sách máy chủ. Nếu máy chủ hiện tại trả lỗi ≥ 4 ô mà chưa ô nào tải được thì chuyển máy chủ kế tiếp và báo bằng toast.
+
+| Nền | Thứ tự máy chủ |
+|---|---|
+| Đường phố | CARTO Voyager → Esri World Street Map → OpenStreetMap |
+| Vệ tinh | Esri World Imagery |
+| Địa hình | OpenTopoMap → Esri World Topographic |
+| Nền xám | CARTO Positron → Esri Light Gray |
+
+OpenStreetMap để cuối vì `tile.openstreetmap.org` từ chối request không có Referer (mở `WebGis.html` bằng `file://`).
+
+### Đường & địa danh nổi
+Ba chế độ trong bảng "Nền" (`#ref-mode`): **Tự động** (hiện khi có raster chủ đề hoặc nền vệ tinh), **Luôn hiện**, **Tắt**. Có công tắc riêng cho đường giao thông, địa danh và độ đậm. Nút trên thanh công cụ có `data-ref-toggle`, `.is-on` khi lớp đang hiện. Huy hiệu `.bm-ref-badge` (“+ Đường”) trên nút Nền.
+
+### Tab Khí hậu
+| Phần | Class | Ghi chú |
+|---|---|---|
+| Chip thành phố | `.climate-chip` (`.is-on`) | 8 thành phố Nam Trung Bộ và Tây Nguyên lân cận |
+| Giai đoạn A/B | `.climate-periods`, `.period-tag.is-a/.is-b` | A màu `--c-ink-500`, B màu `--c-sand-500` |
+| Dải màu năm | `.climate-stripes` | Thang ±2,5 độ lệch chuẩn quanh chuẩn 1991–2020 |
+| Thẻ số | `.climate-kpi` (`.is-up` / `.is-down` khi xu thế có ý nghĩa) | |
+| Biểu đồ | `.climate-chart` + `.clim-*` | Nền giai đoạn dùng `--phase-*-bg`, đường xu thế `--c-danger` |
+| Bảng so sánh | `.climate-compare` | Dòng `.is-diff` là Δ = B − A |
+
+Màu dữ liệu khí hậu: `--clim-warm`, `--clim-cool` (nhiệt), `--clim-wet`, `--clim-dry` (mưa). Không dùng cho UI khác.
+
+### Cách tính trong tab Khí hậu
+1. Chuỗi ngày ERA5 (`models=era5`, không dùng `best_match` vì trộn mô hình IFS từ 2017 làm chuỗi mất đồng nhất) từ Open-Meteo Historical API.
+2. Giá trị năm: TB (nhiệt độ), tổng (mưa), lớn nhất (Rx1day), số ngày vượt ngưỡng (Tmax ≥ 35 °C; mưa > 50 mm/24 h). Năm cần ≥ 95 % số ngày; tổng và số ngày quy đổi theo tỷ lệ ngày có số liệu.
+3. Xu thế OLS, sai số chuẩn hiệu chỉnh theo n_eff = n(1 − r₁)/(1 + r₁) khi r₁ > 0; Mann–Kendall có hiệu chỉnh giá trị trùng; độ dốc Sen.
+4. Hai giai đoạn: kiểm định Welch hai phía, mỗi giai đoạn ≥ 5 năm đủ số liệu.
+5. Đã đối chiếu `climStats` với SciPy 1.18 (linregress, kendall/theilslopes, ttest_ind): sai khác < 1e-9.
+
+### Chia sẻ, in, thanh tải
+- `shareMapView()` sao chép URL có `#zoom/lat/lng` (leaflet-hash).
+- `printMap()` bật `body.is-printing` trước để Leaflet đo đúng khung in, rồi mới gọi `print()`; khổ A4 ngang, có tiêu đề, thời điểm, tâm bản đồ, lớp đang bật, năm đồng bộ.
+- `.map-loadbar`: thanh 3 px ở mép trên bản đồ khi còn ô đang tải (trễ 180 ms để không nháy với ô có sẵn trong cache).
